@@ -391,7 +391,7 @@ export const FinalizeExamUnifiedView: React.FC<FinalizeExamUnifiedViewProps> = (
               type="button"
               onClick={handleSaveDraft}
               disabled={autosave.state === 'saving'}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-border bg-surface hover:bg-slate-50 text-xs font-bold text-slate-700 shadow-2xs transition active:scale-95 disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center gap-1.5 px-4 py-2 rounded-xl border border-border bg-surface hover:bg-slate-50 text-xs font-bold text-slate-700 shadow-2xs transition active:scale-95 disabled:opacity-50"
             >
               <FileText className="h-4 w-4 text-slate-500" />
               <span>Lưu bản nháp</span>
@@ -401,7 +401,7 @@ export const FinalizeExamUnifiedView: React.FC<FinalizeExamUnifiedViewProps> = (
               type="button"
               onClick={handleFinishExam}
               disabled={isCompleting || autosave.state === 'saving'}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover disabled:bg-slate-300 text-white text-xs sm:text-sm font-bold shadow-xs hover:shadow transition active:scale-95"
+              className="inline-flex min-h-[44px] items-center gap-2 px-5 sm:px-6 py-2 rounded-xl bg-primary hover:bg-primary-hover disabled:bg-slate-300 text-white text-xs sm:text-sm font-bold shadow-xs hover:shadow transition active:scale-95"
             >
               <ShieldCheck className="h-4 w-4" />
               <span>{isApproved ? 'Lưu phiên bản mới' : 'Xác nhận tạo đề kiểm tra'}</span>
@@ -496,11 +496,11 @@ export const FinalizeExamUnifiedView: React.FC<FinalizeExamUnifiedViewProps> = (
       )}
 
       {/* Tabs */}
-      <div className="flex flex-wrap border-b border-border text-xs sm:text-sm font-bold gap-2">
+      <div className="flex border-b border-border text-xs sm:text-sm font-bold gap-1 sm:gap-2 overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap">
         <button
           type="button"
           onClick={() => setActiveTab('questions')}
-          className={`flex items-center gap-2 px-4 py-2.5 border-b-2 transition ${
+          className={`shrink-0 min-h-[44px] flex items-center gap-2 px-3 sm:px-4 py-2 border-b-2 transition ${
             activeTab === 'questions'
               ? 'border-primary text-primary'
               : 'border-transparent text-textSecondary hover:text-textPrimary'
@@ -513,7 +513,7 @@ export const FinalizeExamUnifiedView: React.FC<FinalizeExamUnifiedViewProps> = (
         <button
           type="button"
           onClick={() => setActiveTab('answers')}
-          className={`flex items-center gap-2 px-4 py-2.5 border-b-2 transition ${
+          className={`shrink-0 min-h-[44px] flex items-center gap-2 px-3 sm:px-4 py-2 border-b-2 transition ${
             activeTab === 'answers'
               ? 'border-primary text-primary'
               : 'border-transparent text-textSecondary hover:text-textPrimary'
@@ -526,7 +526,7 @@ export const FinalizeExamUnifiedView: React.FC<FinalizeExamUnifiedViewProps> = (
         <button
           type="button"
           onClick={() => setActiveTab('matrix')}
-          className={`flex items-center gap-2 px-4 py-2.5 border-b-2 transition ${
+          className={`shrink-0 min-h-[44px] flex items-center gap-2 px-3 sm:px-4 py-2 border-b-2 transition ${
             activeTab === 'matrix'
               ? 'border-primary text-primary'
               : 'border-transparent text-textSecondary hover:text-textPrimary'

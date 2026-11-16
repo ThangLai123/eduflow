@@ -141,7 +141,7 @@ function MainLayout() {
 
   // Khi đã đăng nhập thành công: Mở không gian làm việc Dashboard & các phân hệ giáo viên
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-background text-textPrimary font-sans">
+    <div className="flex h-[100dvh] w-full min-h-[100dvh] overflow-hidden bg-background text-textPrimary font-sans">
       {/* 1. Sidebar bên trái: Danh mục phân hệ & Trạng thái phần mềm */}
       <AppSidebar
         currentTab={currentTab}
@@ -165,7 +165,7 @@ function MainLayout() {
         />
 
         {/* Viewport nội dung trung tâm: Giữ nguyên state khi chuyển đổi module */}
-        <main className="flex-1 overflow-y-auto p-3 sm:p-5 md:p-6 no-scrollbar">
+        <main className="flex-1 overflow-y-auto p-2 sm:p-4 md:p-6 no-scrollbar pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]">
           {/* Phân hệ 0: Tổng quan Hệ thống (Dashboard) */}
           <div className={currentTab === 'overview' || currentTab === 'home' ? 'block' : 'hidden'}>
             <OverviewDashboard

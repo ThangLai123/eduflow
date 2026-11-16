@@ -2269,14 +2269,14 @@ export const AnalyticsView: React.FC = () => {
               {/* ========================================================= */}
               {/* KHU VỰC BIỂU ĐỒ TRỰC QUAN (RECHARTS)                       */}
               {/* ========================================================= */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 min-w-0">
                 {/* Biểu đồ phân bố kết quả (Cột & Tỷ lệ) */}
-                <div className="rounded-card border border-border bg-surface p-3 shadow-subtle flex flex-col justify-between">
+                <div className="rounded-card border border-border bg-surface p-3 shadow-subtle flex flex-col justify-between min-w-0">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-bold text-textPrimary">Biểu đồ Phân bố số lượng học sinh</h4>
                     <span className="text-3xs text-textSecondary">Đơn vị: Học sinh</span>
                   </div>
-                  <div className="h-48 w-full pt-2">
+                  <div className="h-48 w-full pt-2 min-w-0">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={groupDistributionChartData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
@@ -2308,7 +2308,7 @@ export const AnalyticsView: React.FC = () => {
                 </div>
 
                 {/* Biểu đồ so sánh tương quan (Phụ thuộc vào Scope) */}
-                <div className="rounded-card border border-border bg-surface p-3 shadow-subtle flex flex-col justify-between">
+                <div className="rounded-card border border-border bg-surface p-3 shadow-subtle flex flex-col justify-between min-w-0">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-bold text-textPrimary">
                       {reportScope === 'school'
@@ -2322,7 +2322,7 @@ export const AnalyticsView: React.FC = () => {
                     </span>
                   </div>
 
-                  <div className="h-48 w-full pt-2">
+                  <div className="h-48 w-full pt-2 min-w-0">
                     <ResponsiveContainer width="100%" height="100%">
                       {reportScope === 'school' ? (
                         <BarChart data={gradeComparisonChartData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
@@ -3110,13 +3110,13 @@ export const AnalyticsView: React.FC = () => {
                   </div>
 
                   {/* Biểu đồ so sánh tỷ lệ đạt giữa các lớp */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    <div className="rounded-card border border-border bg-surface p-3.5 shadow-subtle flex flex-col justify-between">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 min-w-0">
+                    <div className="rounded-card border border-border bg-surface p-3.5 shadow-subtle flex flex-col justify-between min-w-0">
                       <div>
                         <h3 className="text-xs font-bold text-textPrimary">So sánh Tỷ lệ đạt (%) giữa các Lớp</h3>
                       </div>
 
-                      <div className="h-48 w-full pt-2">
+                      <div className="h-48 w-full pt-2 min-w-0">
                         <ResponsiveContainer width="100%" height="100%">
                           <BarChart data={pdfClassComparisonData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
@@ -3143,12 +3143,12 @@ export const AnalyticsView: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="rounded-card border border-border bg-surface p-3.5 shadow-subtle flex flex-col justify-between">
+                    <div className="rounded-card border border-border bg-surface p-3.5 shadow-subtle flex flex-col justify-between min-w-0">
                       <div>
                         <h3 className="text-xs font-bold text-textPrimary">So sánh Số lượng Đạt vs Chưa đạt theo Lớp</h3>
                       </div>
 
-                      <div className="h-48 w-full pt-2">
+                      <div className="h-48 w-full pt-2 min-w-0">
                         <ResponsiveContainer width="100%" height="100%">
                           <BarChart data={pdfClassComparisonData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />

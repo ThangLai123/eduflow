@@ -18,7 +18,7 @@ html, body {
   padding: 0;
   width: 100%;
   min-height: 100vh;
-  overflow-x: hidden;
+  min-height: 100dvh;
   -webkit-text-size-adjust: 100%;
 }
 

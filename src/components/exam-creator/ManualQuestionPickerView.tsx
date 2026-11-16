@@ -155,6 +155,7 @@ export const ManualQuestionPickerView: React.FC<ManualQuestionPickerViewProps> =
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [mobileTab, setMobileTab] = useState<'bank' | 'draft'>('bank');
 
   const draftExam = autosave.exam;
   const draftQuestions = draftExam?.questions || [];
@@ -574,10 +575,38 @@ export const ManualQuestionPickerView: React.FC<ManualQuestionPickerViewProps> =
         </div>
       )}
 
+      {/* Mobile Tab Switcher (< lg) để chuyển đổi nhanh giữa Ngân hàng và Bản nháp */}
+      <div className="lg:hidden flex items-center rounded-xl bg-slate-100 p-1 border border-border">
+        <button
+          type="button"
+          onClick={() => setMobileTab('bank')}
+          className={`flex-1 min-h-[40px] flex items-center justify-center gap-1.5 rounded-lg text-xs font-bold transition active:scale-95 ${
+            mobileTab === 'bank'
+              ? 'bg-surface text-primary shadow-xs'
+              : 'text-textSecondary hover:text-textPrimary'
+          }`}
+        >
+          <Database className="h-3.5 w-3.5" />
+          <span>Ngân hàng câu hỏi</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileTab('draft')}
+          className={`flex-1 min-h-[40px] flex items-center justify-center gap-1.5 rounded-lg text-xs font-bold transition active:scale-95 ${
+            mobileTab === 'draft'
+              ? 'bg-surface text-primary shadow-xs'
+              : 'text-textSecondary hover:text-textPrimary'
+          }`}
+        >
+          <FileText className="h-3.5 w-3.5" />
+          <span>Bản nháp ({draftQuestions.length} câu • {totalScore}đ)</span>
+        </button>
+      </div>
+
       {/* Bố cục 2 Cột */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* ==================== CỘT TRÁI: NGÂN HÀNG (58%) ==================== */}
-        <div className="lg:col-span-7 min-w-0 space-y-4">
+        <div className={`lg:col-span-7 min-w-0 space-y-4 ${mobileTab === 'bank' ? 'block' : 'hidden lg:block'}`}>
           <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs space-y-3.5">
             {/* Nguồn dữ liệu */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 pb-1">
@@ -879,7 +908,7 @@ export const ManualQuestionPickerView: React.FC<ManualQuestionPickerViewProps> =
         </div>
 
         {/* ==================== CỘT PHẢI: BẢN NHÁP (42%) ==================== */}
-        <div className="lg:col-span-5 min-w-0 space-y-4">
+        <div className={`lg:col-span-5 min-w-0 space-y-4 ${mobileTab === 'draft' ? 'block' : 'hidden lg:block'}`}>
           <div className="sticky top-20 rounded-2xl border border-border bg-surface p-4 sm:p-5 shadow-xs space-y-3.5">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div className="space-y-0.5">
@@ -1179,6 +1208,21 @@ export const ManualQuestionPickerView: React.FC<ManualQuestionPickerViewProps> =
         onClose={() => setEditorQuestionId(null)}
         onSave={handleSaveEditedQuestion}
       />
+
+      {/* Nút nổi truy cập nhanh bản nháp trên mobile khi đang duyệt Ngân hàng */}
+      {mobileTab === 'bank' && draftQuestions.length > 0 && (
+        <div className="lg:hidden fixed bottom-4 right-4 z-40 animate-in fade-in slide-in-from-bottom-2">
+          <button
+            type="button"
+            onClick={() => setMobileTab('draft')}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-primary text-white text-xs font-bold shadow-lg hover:bg-primary-hover transition active:scale-95"
+          >
+            <FileText className="h-4 w-4" />
+            <span>Bản nháp: {draftQuestions.length} câu ({totalScore}đ)</span>
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      )}
     </div>
   );
 };

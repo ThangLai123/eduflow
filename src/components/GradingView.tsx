@@ -842,13 +842,13 @@ export const GradingView: React.FC<GradingViewProps> = ({
       {/* 3. BẢNG NHẬP LIỆU CHỈ ĐÚNG 2 CỘT DỮ LIỆU: HỌ VÀ TÊN & ĐIỂM (Section II) */}
       <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-[13px]">
+          <table className="w-full text-left border-collapse text-xs sm:text-[13px]">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-slate-700 text-xs font-bold">
-                <th className="py-2.5 px-3 w-12 text-center text-slate-500">STT</th>
-                <th className="py-2.5 px-3">Họ và tên học sinh</th>
-                <th className="py-2.5 px-3 w-36 text-center">Điểm</th>
-                <th className="py-2.5 px-2 w-12 text-center text-slate-400">Xóa</th>
+              <tr className="border-b border-slate-200 bg-slate-50 text-slate-700 text-[11px] sm:text-xs font-bold">
+                <th className="py-2 sm:py-2.5 px-1 sm:px-3 w-8 sm:w-12 text-center text-slate-500">STT</th>
+                <th className="py-2 sm:py-2.5 px-2 sm:px-3">Họ và tên học sinh</th>
+                <th className="py-2 sm:py-2.5 px-1 sm:px-3 w-20 sm:w-28 md:w-36 text-center">Điểm</th>
+                <th className="py-2 sm:py-2.5 px-1 w-8 sm:w-10 text-center text-slate-400">Xóa</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -864,12 +864,12 @@ export const GradingView: React.FC<GradingViewProps> = ({
                     }`}
                   >
                     {/* STT */}
-                    <td className="py-1.5 px-3 text-center text-xs text-slate-400 font-mono font-medium">
+                    <td className="py-1 sm:py-1.5 px-1 sm:px-3 text-center text-[11px] sm:text-xs text-slate-400 font-mono font-medium">
                       {row.stt || index + 1}
                     </td>
 
                     {/* CỘT 1: Họ và tên học sinh */}
-                    <td className="py-1.5 px-3">
+                    <td className="py-1 sm:py-1.5 px-2 sm:px-3">
                       <input
                         ref={(el) => {
                           nameInputRefs.current[index] = el;
@@ -884,17 +884,18 @@ export const GradingView: React.FC<GradingViewProps> = ({
                           setFocusedField('name');
                         }}
                         placeholder="Nhập họ và tên..."
-                        className="w-full h-7 rounded border border-transparent bg-transparent px-2 text-[13px] text-slate-900 hover:border-slate-300 focus:border-primary focus:bg-white focus:outline-none transition font-medium"
+                        className="w-full h-7 rounded border border-transparent bg-transparent px-1.5 sm:px-2 text-xs sm:text-[13px] text-slate-900 hover:border-slate-300 focus:border-primary focus:bg-white focus:outline-none transition font-medium"
                       />
                     </td>
 
                     {/* CỘT 2: Điểm (Giữ nguyên văn chuỗi do giáo viên nhập) */}
-                    <td className="py-1.5 px-3 text-center">
+                    <td className="py-1 sm:py-1.5 px-1 sm:px-3 text-center">
                       <input
                         ref={(el) => {
                           scoreInputRefs.current[index] = el;
                         }}
                         type="text"
+                        inputMode="decimal"
                         value={row.scoreRaw}
                         onChange={(e) => handleUpdateCell(row.id, 'scoreRaw', e.target.value)}
                         onKeyDown={(e) => handleKeyDown(e, index, 'score')}
@@ -904,7 +905,7 @@ export const GradingView: React.FC<GradingViewProps> = ({
                           setFocusedField('score');
                         }}
                         placeholder="Điểm..."
-                        className={`w-28 h-7 text-center font-bold rounded border px-2 text-[13px] transition mx-auto block ${
+                        className={`w-16 sm:w-24 md:w-28 h-7 text-center font-bold rounded border px-1 sm:px-2 text-xs sm:text-[13px] transition mx-auto block ${
                           isFocusedScore
                             ? 'ring-2 ring-primary border-primary bg-white text-primary shadow-xs'
                             : 'border-slate-200 bg-slate-50/60 text-slate-900 hover:border-slate-300'
@@ -913,12 +914,13 @@ export const GradingView: React.FC<GradingViewProps> = ({
                     </td>
 
                     {/* Nút xóa dòng */}
-                    <td className="py-1.5 px-2 text-center">
+                    <td className="py-1 sm:py-1.5 px-1 text-center">
                       <button
                         type="button"
                         onClick={() => handleDeleteRow(row.id)}
-                        className="rounded p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                        className="rounded p-1 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer active:scale-95"
                         title="Xóa dòng này"
+                        aria-label={`Xóa học sinh dòng ${row.stt || index + 1}`}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -944,7 +946,7 @@ export const GradingView: React.FC<GradingViewProps> = ({
           <button
             type="button"
             onClick={handleAddRow}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/40 bg-blue-50 px-3 text-xs font-bold text-primary hover:bg-blue-100 transition active:scale-95 cursor-pointer"
+            className="inline-flex min-h-[40px] h-9 items-center gap-1.5 rounded-lg border border-primary/40 bg-blue-50 px-3 text-xs font-bold text-primary hover:bg-blue-100 transition active:scale-95 cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Thêm học sinh</span>
@@ -954,7 +956,7 @@ export const GradingView: React.FC<GradingViewProps> = ({
           <button
             type="button"
             onClick={handleAddFiveRows}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition active:scale-95 cursor-pointer"
+            className="inline-flex min-h-[40px] h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition active:scale-95 cursor-pointer"
             title="Thêm nhanh 5 học sinh vào bảng"
           >
             <PlusCircle className="h-3.5 w-3.5 text-slate-500" />
@@ -965,7 +967,7 @@ export const GradingView: React.FC<GradingViewProps> = ({
           <button
             type="button"
             onClick={() => setIsConfirmClearOpen(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-500 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 transition active:scale-95 cursor-pointer"
+            className="inline-flex min-h-[40px] h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-500 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 transition active:scale-95 cursor-pointer"
             title="Xóa toàn bộ dữ liệu đang nhập"
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -974,14 +976,14 @@ export const GradingView: React.FC<GradingViewProps> = ({
         </div>
 
         {/* Nhóm nút Xuất Excel & Lưu Supabase */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-col xs:flex-row items-stretch xs:items-center gap-2">
           {/* Nút Lưu Supabase (Tùy chọn, chỉ hiển thị khi có chọn lớp) */}
           {linkedClassId && (
             <button
               type="button"
               disabled={isSaving}
               onClick={handleSaveToSupabase}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-primary px-3 text-xs font-bold transition active:scale-95 cursor-pointer disabled:opacity-50"
+              className="inline-flex min-h-[40px] h-9 items-center justify-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-primary px-3 text-xs font-bold transition active:scale-95 cursor-pointer disabled:opacity-50"
               title="Lưu điểm vào cơ sở dữ liệu của lớp"
             >
               {isSaving ? (
@@ -1003,7 +1005,7 @@ export const GradingView: React.FC<GradingViewProps> = ({
             type="button"
             onClick={handleExportExcel}
             disabled={isExporting}
-            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-5 text-xs font-bold transition shadow-sm active:scale-95 cursor-pointer disabled:opacity-50"
+            className="inline-flex min-h-[44px] h-9 items-center justify-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-5 text-xs font-bold transition shadow-sm active:scale-95 cursor-pointer disabled:opacity-50"
             title="Xuất bảng điểm ra tệp Excel (.xlsx)"
           >
             <FileSpreadsheet className="h-4 w-4 text-white" />
@@ -1014,8 +1016,8 @@ export const GradingView: React.FC<GradingViewProps> = ({
 
       {/* Modal xác nhận xóa toàn bộ */}
       {isConfirmClearOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-3 sm:p-4">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xl space-y-4">
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-rose-50 text-rose-600 shrink-0">
                 <AlertTriangle className="h-5 w-5" />

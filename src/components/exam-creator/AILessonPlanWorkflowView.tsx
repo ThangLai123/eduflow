@@ -282,14 +282,14 @@ export const AILessonPlanWorkflowView: React.FC<AILessonPlanWorkflowViewProps> =
         </div>
 
         {/* Quy trình các bước */}
-        <div className="flex items-center gap-1.5 text-xs font-semibold bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200 shrink-0">
-          <span className={`px-2 py-0.5 rounded-md ${currentStep === 1 ? 'bg-primary text-white' : 'text-slate-600'}`}>1. Giáo án</span>
-          <span>→</span>
-          <span className={`px-2 py-0.5 rounded-md ${currentStep === 2 ? 'bg-primary text-white' : 'text-slate-600'}`}>2. Phân tích</span>
-          <span>→</span>
-          <span className={`px-2 py-0.5 rounded-md ${currentStep === 3 ? 'bg-primary text-white' : 'text-slate-600'}`}>3. Cấu trúc</span>
-          <span>→</span>
-          <span className={`px-2 py-0.5 rounded-md ${currentStep === 4 ? 'bg-primary text-white' : 'text-slate-600'}`}>4. Đề xuất</span>
+        <div className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-semibold bg-slate-100 px-2 sm:px-3 py-1.5 rounded-xl border border-slate-200 shrink-0 overflow-x-auto no-scrollbar max-w-full">
+          <span className={`px-1.5 sm:px-2 py-0.5 rounded-md shrink-0 ${currentStep === 1 ? 'bg-primary text-white' : 'text-slate-600'}`}>1. Giáo án</span>
+          <span className="shrink-0 text-slate-400">→</span>
+          <span className={`px-1.5 sm:px-2 py-0.5 rounded-md shrink-0 ${currentStep === 2 ? 'bg-primary text-white' : 'text-slate-600'}`}>2. Phân tích</span>
+          <span className="shrink-0 text-slate-400">→</span>
+          <span className={`px-1.5 sm:px-2 py-0.5 rounded-md shrink-0 ${currentStep === 3 ? 'bg-primary text-white' : 'text-slate-600'}`}>3. Cấu trúc</span>
+          <span className="shrink-0 text-slate-400">→</span>
+          <span className={`px-1.5 sm:px-2 py-0.5 rounded-md shrink-0 ${currentStep === 4 ? 'bg-primary text-white' : 'text-slate-600'}`}>4. Đề xuất</span>
         </div>
       </div>
 

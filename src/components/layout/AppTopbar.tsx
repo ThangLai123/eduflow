@@ -74,17 +74,18 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   return (
     <header className="sticky top-0 z-30 h-16 w-full border-b border-border bg-surface/95 px-3 sm:px-5 md:px-6 backdrop-blur-md flex items-center justify-between gap-3">
       {/* Khối bên trái: Nút Hamburger trên mobile & Breadcrumbs */}
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         <button
           type="button"
           onClick={onOpenMobileMenu}
-          className="lg:hidden p-2 rounded-xl border border-border text-textSecondary hover:text-textPrimary hover:bg-slate-100 transition active:scale-95"
-          title="Mở menu"
+          className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-border text-textSecondary hover:text-textPrimary hover:bg-slate-100 transition active:scale-95"
+          title="Mở menu điều hướng"
+          aria-label="Mở menu điều hướng"
         >
-          <Menu className="h-4 w-4" />
+          <Menu className="h-5 w-5" />
         </button>
 
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <span 
             onClick={() => onSelectTab('overview')}
             className="text-xs font-semibold text-textSecondary hover:text-primary cursor-pointer transition hidden md:inline"
@@ -150,15 +151,16 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
           <button
             type="button"
             onClick={() => setShowNotifications(!showNotifications)}
-            className="p-2 rounded-xl border border-border text-textSecondary hover:text-textPrimary hover:bg-slate-50 transition relative active:scale-95"
+            className="min-h-[44px] min-w-[44px] p-2 rounded-xl border border-border text-textSecondary hover:text-textPrimary hover:bg-slate-50 transition relative active:scale-95 flex items-center justify-center"
             title="Thông báo hệ thống"
+            aria-label="Thông báo hệ thống"
           >
             <Bell className="h-4 w-4" />
-            <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-primary" />
+            <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-primary" />
           </button>
 
           {showNotifications && (
-            <div className="absolute right-0 mt-2 w-72 rounded-2xl border border-border bg-surface p-3.5 shadow-xl z-50 animate-in fade-in space-y-2">
+            <div className="absolute right-0 mt-2 w-[calc(100vw-24px)] max-w-xs sm:w-72 rounded-2xl border border-border bg-surface p-3.5 shadow-xl z-50 animate-in fade-in space-y-2">
               <div className="flex items-center justify-between border-b border-border pb-2">
                 <span className="text-xs font-bold text-textPrimary">Thông báo EduFlow</span>
                 <span className="text-[10px] text-primary font-semibold">Mới nhất</span>
@@ -190,13 +192,14 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             <button
               type="button"
               onClick={onOpenProfile}
-              className="flex items-center gap-2 h-9 pl-2 pr-3 rounded-full border border-border bg-surface hover:bg-slate-50 transition active:scale-95"
+              className="flex items-center gap-2 min-h-[44px] h-9 pl-2 pr-3 rounded-full border border-border bg-surface hover:bg-slate-50 transition active:scale-95"
               title="Xem hồ sơ giáo viên"
+              aria-label="Xem hồ sơ giáo viên"
             >
               <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-white text-[11px] font-bold">
                 {profile?.full_name ? profile.full_name.charAt(0).toUpperCase() : user.email?.charAt(0).toUpperCase() || 'G'}
               </div>
-              <span className="text-xs font-semibold text-textPrimary max-w-[100px] sm:max-w-[130px] truncate">
+              <span className="text-xs font-semibold text-textPrimary max-w-[80px] xs:max-w-[100px] sm:max-w-[130px] truncate">
                 {profile?.full_name || user.email?.split('@')[0]}
               </span>
             </button>
@@ -204,8 +207,9 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             <button
               type="button"
               onClick={() => signOut()}
-              className="p-2 rounded-xl border border-border text-textSecondary hover:text-rose-600 hover:bg-rose-50 transition active:scale-95"
+              className="min-h-[44px] min-w-[44px] p-2 rounded-xl border border-border text-textSecondary hover:text-rose-600 hover:bg-rose-50 transition active:scale-95 flex items-center justify-center"
               title="Đăng xuất khỏi hệ thống"
+              aria-label="Đăng xuất khỏi hệ thống"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -214,7 +218,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
           <button
             type="button"
             onClick={onOpenAuth}
-            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold shadow-xs transition active:scale-95"
+            className="inline-flex items-center gap-1.5 min-h-[44px] h-9 px-3 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold shadow-xs transition active:scale-95"
           >
             <LogIn className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Đăng nhập</span>

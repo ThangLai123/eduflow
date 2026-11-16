@@ -82,7 +82,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 
       {/* Sidebar Container */}
       <aside 
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 md:w-68 bg-surface border-r border-border flex flex-col justify-between transition-transform duration-200 ease-in-out lg:static lg:translate-x-0 ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-64 md:w-68 h-[100dvh] min-h-[100dvh] bg-surface border-r border-border flex flex-col justify-between transition-transform duration-200 ease-in-out lg:static lg:h-auto lg:min-h-0 lg:translate-x-0 ${
           isOpenMobile ? 'translate-x-0 shadow-xl' : '-translate-x-full'
         }`}
       >
@@ -105,15 +105,16 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             <button
               type="button"
               onClick={onCloseMobile}
-              className="lg:hidden p-1.5 rounded-lg text-textSecondary hover:text-textPrimary hover:bg-slate-100 transition"
+              className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-textSecondary hover:text-textPrimary hover:bg-slate-100 transition active:scale-95"
               title="Đóng thanh điều hướng"
+              aria-label="Đóng thanh điều hướng"
             >
               <X className="h-5 w-5" />
             </button>
           </div>
 
           {/* Danh sách Menu Items */}
-          <nav className="p-3 space-y-1 overflow-y-auto max-h-[calc(100vh-10rem)] no-scrollbar">
+          <nav className="p-3 space-y-1 overflow-y-auto max-h-[calc(100dvh-10rem)] no-scrollbar">
             {menuItems.map((item) => {
               const Icon = item.icon;
               const isActive = currentTab === item.id || (item.id === 'overview' && currentTab === 'home');
@@ -126,7 +127,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                   <button
                     type="button"
                     onClick={() => handleItemClick(item.id)}
-                    className={`w-full group flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all active:scale-98 ${
+                    className={`w-full min-h-[44px] group flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all active:scale-98 ${
                       isActive
                         ? 'bg-primary text-white shadow-xs font-bold'
                         : 'text-textSecondary hover:text-textPrimary hover:bg-slate-100/80'
@@ -142,7 +143,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         </div>
 
         {/* Chân Sidebar: Trạng thái kết nối */}
-        <div className="p-3.5 border-t border-border bg-slate-50/50">
+        <div className="p-3.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.875rem)] border-t border-border bg-slate-50/50">
           <div className="flex items-center gap-2 text-xs text-textSecondary font-medium">
             <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
             <span>Hệ thống trực tuyến</span>

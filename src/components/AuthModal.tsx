@@ -181,14 +181,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       onClick={() => { if (!isLoading) handleClose(); }}
     >
       <div 
-        className="relative w-full max-w-md rounded-2xl bg-surface border border-border shadow-xl p-5 sm:p-6 text-textPrimary max-h-[90vh] overflow-y-auto"
+        className="relative w-full max-w-md rounded-2xl bg-surface border border-border shadow-xl p-4 sm:p-6 text-textPrimary max-h-[90vh] max-h-[90dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Nút đóng */}
         <button
           type="button"
           onClick={handleClose}
-          className="absolute right-4 top-4 rounded-lg p-1.5 text-textSecondary hover:bg-slate-100 hover:text-textPrimary transition"
+          className="absolute right-3 top-3 rounded-xl p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-textSecondary hover:bg-slate-100 hover:text-textPrimary transition"
           aria-label="Đóng"
         >
           <X className="h-5 w-5" />
@@ -390,7 +390,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <label className="block text-xs font-semibold text-textSecondary mb-1.5">
                   Cấp học đang giảng dạy <span className="text-red-500">*</span>
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {EDUCATION_LEVEL_OPTIONS.map((opt) => {
                     const isSelected = educationLevel === opt.code;
                     return (
@@ -405,13 +405,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                             setSubject('');
                           }
                         }}
-                        className={`p-2.5 rounded-xl border text-left transition select-none flex flex-col justify-between ${
+                        className={`p-2.5 rounded-xl border text-left transition select-none flex sm:flex-col items-center sm:items-start justify-between min-h-[44px] ${
                           isSelected
                             ? 'border-primary bg-primary/5 ring-1 ring-primary/30 text-primary'
                             : 'border-border bg-surface hover:bg-slate-50 text-textSecondary'
                         }`}
                       >
-                        <div className="flex items-center justify-between w-full mb-1">
+                        <div className="flex items-center gap-2 sm:justify-between sm:w-full mb-0 sm:mb-1">
                           <span
                             className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
                               isSelected ? 'bg-primary text-white' : 'bg-slate-100 text-slate-600'
@@ -419,12 +419,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                           >
                             {opt.shortLabel}
                           </span>
-                          <GraduationCap className={`h-3.5 w-3.5 ${isSelected ? 'text-primary' : 'text-slate-400'}`} />
+                          <span className="text-xs font-bold text-textPrimary leading-tight sm:hidden">
+                            {opt.label}
+                          </span>
+                          <GraduationCap className={`h-3.5 w-3.5 hidden sm:block ${isSelected ? 'text-primary' : 'text-slate-400'}`} />
                         </div>
-                        <div className="text-[11px] font-bold text-textPrimary leading-tight">
-                          {opt.label.split(' ')[0]}
+                        <div className="hidden sm:block text-[11px] font-bold text-textPrimary leading-tight">
+                          {opt.label}
                         </div>
-                        <span className="text-[10px] text-textSecondary/80 mt-0.5">
+                        <span className="text-[10px] text-textSecondary/80 mt-0 sm:mt-0.5">
                           {opt.gradeRangeText}
                         </span>
                       </button>

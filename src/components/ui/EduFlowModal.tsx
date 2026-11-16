@@ -90,14 +90,14 @@ export const EduFlowModal: React.FC<EduFlowModalProps> = ({
       <div
         ref={modalBoxRef}
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${maxWidth} max-h-[90vh] flex flex-col rounded-2xl border border-slate-200/80 bg-white shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150`}
+        className={`w-full ${maxWidth} max-h-[90dvh] flex flex-col rounded-2xl border border-slate-200/80 bg-white shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150`}
       >
         {/* Header cố định */}
-        <div className="flex items-start justify-between border-b border-slate-100 px-5 py-4 shrink-0 bg-white">
+        <div className="flex items-start justify-between border-b border-slate-100 px-4 sm:px-5 py-3.5 sm:py-4 shrink-0 bg-white">
           <div className="flex items-center gap-2.5 min-w-0 pr-2">
             {icon && <div className="shrink-0">{icon}</div>}
             <div className="min-w-0">
-              <h3 id="eduflow-modal-title" className="text-base font-bold text-textPrimary leading-snug truncate">
+              <h3 id="eduflow-modal-title" className="text-sm sm:text-base font-bold text-textPrimary leading-snug truncate">
                 {title}
               </h3>
               {subtitle && (
@@ -112,7 +112,7 @@ export const EduFlowModal: React.FC<EduFlowModalProps> = ({
               type="button"
               disabled={disabled}
               onClick={onClose}
-              className="p-1.5 rounded-xl text-textSecondary hover:text-textPrimary hover:bg-slate-100 transition shrink-0 active:scale-95 disabled:opacity-50"
+              className="p-1.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-textSecondary hover:text-textPrimary hover:bg-slate-100 transition shrink-0 active:scale-95 disabled:opacity-50 cursor-pointer"
               aria-label="Đóng"
             >
               <X className="h-4 w-4" />

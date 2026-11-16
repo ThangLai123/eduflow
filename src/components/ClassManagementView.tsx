@@ -400,10 +400,39 @@ export const ClassManagementView: React.FC<ClassManagementViewProps> = ({
         </div>
       )}
 
-      {/* 2. Grid Nội dung: Cột trái (Danh sách Lớp) - Cột phải (Học sinh & Sổ điểm) */}
+      {/* Mobile Class Switcher (chỉ hiện trên màn hình < lg để tránh cuộn dài) */}
+      <div className="lg:hidden rounded-2xl border border-border bg-surface p-3.5 shadow-xs flex flex-col xs:flex-row items-stretch xs:items-center justify-between gap-2.5">
+        <div className="flex-1 min-w-0">
+          <label className="text-[11px] font-bold text-textSecondary flex items-center gap-1 mb-1">
+            <GraduationCap className="h-3.5 w-3.5 text-primary" />
+            <span>Chọn lớp giảng dạy:</span>
+          </label>
+          <select
+            value={currentClass?.id || ''}
+            onChange={(e) => setSelectedClassId(e.target.value)}
+            className="w-full h-10 px-3 rounded-xl border border-border bg-slate-50 text-xs font-bold text-textPrimary focus:outline-none focus:border-primary"
+          >
+            {classesList.map((cls) => (
+              <option key={cls.id} value={cls.id}>
+                {cls.name} (Khối {cls.grade} • {cls.studentCount} HS • {cls.subject})
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsAddClassOpen(true)}
+          className="min-h-[40px] px-3.5 py-2 rounded-xl border border-primary/30 bg-primary/10 text-primary text-xs font-bold shrink-0 flex items-center justify-center gap-1 active:scale-95"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>Thêm lớp</span>
+        </button>
+      </div>
+
+      {/* 2. Grid Nội dung: Cột trái (Danh sách Lớp trên Desktop) - Cột phải (Học sinh & Sổ điểm) */}
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-5">
-        {/* CỘT TRÁI: DANH SÁCH LỚP HỌC */}
-        <div className="lg:col-span-1 rounded-2xl border border-border bg-surface p-4 shadow-xs space-y-3.5">
+        {/* CỘT TRÁI: DANH SÁCH LỚP HỌC (Desktop Only) */}
+        <div className="hidden lg:block lg:col-span-1 rounded-2xl border border-border bg-surface p-4 shadow-xs space-y-3.5">
           <div className="flex items-center justify-between border-b border-border pb-3">
             <h3 className="text-xs sm:text-sm font-bold text-textPrimary flex items-center gap-1.5">
               <GraduationCap className="h-4 w-4 text-primary" />
@@ -412,7 +441,7 @@ export const ClassManagementView: React.FC<ClassManagementViewProps> = ({
             <button
               type="button"
               onClick={() => setIsAddClassOpen(true)}
-              className="text-[11px] font-bold text-primary hover:underline"
+              className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
             >
               + Thêm
             </button>
@@ -470,7 +499,7 @@ export const ClassManagementView: React.FC<ClassManagementViewProps> = ({
                           e.stopPropagation();
                           handleDeleteClass(cls.id, cls.name);
                         }}
-                        className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-red-50 text-slate-400 hover:text-red-600 transition"
+                        className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-red-50 text-slate-400 hover:text-red-600 transition cursor-pointer"
                         title="Xóa lớp"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -486,7 +515,7 @@ export const ClassManagementView: React.FC<ClassManagementViewProps> = ({
 
         {/* CỘT PHẢI: QUẢN LÝ CHI TIẾT LỚP ĐANG CHỌN */}
         {currentClass ? (
-          <div className="lg:col-span-3 space-y-4">
+          <div className="col-span-1 lg:col-span-3 space-y-4">
             {/* Thanh tiêu đề lớp & Bộ chuyển tab (Học sinh vs Sổ điểm) */}
             <div className="rounded-2xl border border-border bg-surface p-4 sm:p-5 shadow-xs space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-3.5">
@@ -615,62 +644,69 @@ export const ClassManagementView: React.FC<ClassManagementViewProps> = ({
                     Chưa có học sinh nào phù hợp. Hãy nhấn <strong>"+ Thêm học sinh"</strong> hoặc <strong>"Import danh sách"</strong>.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto rounded-xl border border-border">
-                    <table className="w-full text-left text-xs border-collapse">
-                      <thead>
-                        <tr className="bg-slate-50 text-textSecondary font-semibold border-b border-border text-[11px]">
-                          <th className="p-2.5 w-12 text-center">STT</th>
-                          <th className="p-2.5 w-24">Mã định danh</th>
-                          <th className="p-2.5">Họ và tên học sinh</th>
-                          <th className="p-2.5 w-20">Giới tính</th>
-                          <th className="p-2.5 w-28">Ngày sinh</th>
-                          <th className="p-2.5 w-24 text-center">ĐTB hiện tại</th>
-                          <th className="p-2.5 w-24 text-center">Trạng thái</th>
-                          <th className="p-2.5 w-20 text-center">Thao tác</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border">
-                        {filteredStudents.map((st) => (
-                          <tr key={st.id} className="hover:bg-slate-50/70 transition">
-                            <td className="p-2.5 text-center font-mono text-textSecondary">{st.stt}</td>
-                            <td className="p-2.5 font-mono text-primary font-bold" title={st.id ? `UUID: ${st.id}` : undefined}>
-                              {st.studentCode || (st.id ? (st.id.length > 8 ? st.id.slice(0, 8).toUpperCase() : st.id) : '—')}
-                            </td>
-                            <td className="p-2.5 font-semibold text-textPrimary">{st.name}</td>
-                            <td className="p-2.5 text-textSecondary">{st.gender}</td>
-                            <td className="p-2.5 text-textSecondary font-mono">{st.dob}</td>
-                            <td className="p-2.5 text-center font-bold text-emerald-700">
-                              {typeof st.avgScore === 'number' ? st.avgScore.toFixed(1) : '—'}
-                            </td>
-                            <td className="p-2.5 text-center">
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                {st.status}
-                              </span>
-                            </td>
-                            <td className="p-2.5 text-center">
-                              <div className="flex items-center justify-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenEditStudent(st)}
-                                  className="p-1 rounded hover:bg-slate-100 text-slate-400 hover:text-primary transition"
-                                  title="Sửa thông tin học sinh"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteStudent(st.id, st.name)}
-                                  className="p-1 rounded hover:bg-red-50 text-slate-400 hover:text-red-600 transition"
-                                  title="Xóa học sinh"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            </td>
+                  <div className="space-y-1.5">
+                    <div className="sm:hidden text-[10px] text-textSecondary italic text-right px-1">
+                      ← Cuộn ngang để xem đầy đủ cột →
+                    </div>
+                    <div className="overflow-x-auto rounded-xl border border-border">
+                      <table className="w-full text-left text-xs border-collapse min-w-[620px]">
+                        <thead>
+                          <tr className="bg-slate-50 text-textSecondary font-semibold border-b border-border text-[11px]">
+                            <th className="p-2.5 w-12 text-center">STT</th>
+                            <th className="p-2.5 w-24">Mã định danh</th>
+                            <th className="p-2.5 min-w-[140px]">Họ và tên học sinh</th>
+                            <th className="p-2.5 w-20">Giới tính</th>
+                            <th className="p-2.5 w-28">Ngày sinh</th>
+                            <th className="p-2.5 w-24 text-center">ĐTB hiện tại</th>
+                            <th className="p-2.5 w-24 text-center">Trạng thái</th>
+                            <th className="p-2.5 w-20 text-center">Thao tác</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {filteredStudents.map((st) => (
+                            <tr key={st.id} className="hover:bg-slate-50/70 transition">
+                              <td className="p-2.5 text-center font-mono text-textSecondary">{st.stt}</td>
+                              <td className="p-2.5 font-mono text-primary font-bold" title={st.id ? `UUID: ${st.id}` : undefined}>
+                                {st.studentCode || (st.id ? (st.id.length > 8 ? st.id.slice(0, 8).toUpperCase() : st.id) : '—')}
+                              </td>
+                              <td className="p-2.5 font-semibold text-textPrimary">{st.name}</td>
+                              <td className="p-2.5 text-textSecondary">{st.gender}</td>
+                              <td className="p-2.5 text-textSecondary font-mono">{st.dob}</td>
+                              <td className="p-2.5 text-center font-bold text-emerald-700">
+                                {typeof st.avgScore === 'number' ? st.avgScore.toFixed(1) : '—'}
+                              </td>
+                              <td className="p-2.5 text-center">
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  {st.status}
+                                </span>
+                              </td>
+                              <td className="p-2.5 text-center">
+                                <div className="flex items-center justify-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenEditStudent(st)}
+                                    className="min-h-[36px] min-w-[36px] flex items-center justify-center p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-primary transition active:scale-95"
+                                    title="Sửa thông tin học sinh"
+                                    aria-label={`Sửa học sinh ${st.name}`}
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteStudent(st.id, st.name)}
+                                    className="min-h-[36px] min-w-[36px] flex items-center justify-center p-1 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 transition active:scale-95"
+                                    title="Xóa học sinh"
+                                    aria-label={`Xóa học sinh ${st.name}`}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
               </div>
@@ -730,25 +766,29 @@ export const ClassManagementView: React.FC<ClassManagementViewProps> = ({
                       Chưa có bài kiểm tra nào được liên kết với lớp này. Hãy bấm <strong>"Chấm bài / Nhập điểm cho lớp này"</strong> ở trên để thực hiện bài chấm đầu tiên!
                     </div>
                   ) : (
-                    <div className="overflow-x-auto rounded-xl border border-border">
-                      <table className="w-full text-left text-xs border-collapse">
-                        <thead>
-                          <tr className="bg-slate-50 text-textSecondary font-semibold border-b border-border text-[11px]">
-                            <th className="p-2.5 w-12 text-center">STT</th>
-                            <th className="p-2.5">Họ và tên học sinh</th>
-                            {currentClass.linkedExams.map(ex => (
-                              <th key={ex.examId} className="p-2.5 text-center min-w-[120px]">
-                                <div className="font-bold text-textPrimary truncate max-w-[140px]" title={ex.title}>
-                                  {ex.title}
-                                </div>
-                                <span className="text-[9px] font-normal text-textSecondary block">
-                                  {ex.date}
-                                </span>
-                              </th>
-                            ))}
-                            <th className="p-2.5 w-24 text-center">ĐTB</th>
-                          </tr>
-                        </thead>
+                    <div className="space-y-1.5">
+                      <div className="sm:hidden text-[10px] text-textSecondary italic text-right px-1">
+                        ← Cuộn ngang để xem đầy đủ cột điểm →
+                      </div>
+                      <div className="overflow-x-auto rounded-xl border border-border">
+                        <table className="w-full text-left text-xs border-collapse min-w-[500px]">
+                          <thead>
+                            <tr className="bg-slate-50 text-textSecondary font-semibold border-b border-border text-[11px]">
+                              <th className="p-2.5 w-12 text-center">STT</th>
+                              <th className="p-2.5 min-w-[140px]">Họ và tên học sinh</th>
+                              {currentClass.linkedExams.map(ex => (
+                                <th key={ex.examId} className="p-2.5 text-center min-w-[120px]">
+                                  <div className="font-bold text-textPrimary truncate max-w-[140px]" title={ex.title}>
+                                    {ex.title}
+                                  </div>
+                                  <span className="text-[9px] font-normal text-textSecondary block">
+                                    {ex.date}
+                                  </span>
+                                </th>
+                              ))}
+                              <th className="p-2.5 w-24 text-center">ĐTB</th>
+                            </tr>
+                          </thead>
                         <tbody className="divide-y divide-border">
                           {currentClass.students.map((st) => (
                             <tr key={st.id} className="hover:bg-slate-50/70 transition">
@@ -776,7 +816,8 @@ export const ClassManagementView: React.FC<ClassManagementViewProps> = ({
                         </tbody>
                       </table>
                     </div>
-                  )}
+                  </div>
+                )}
                 </div>
               </div>
             )}
