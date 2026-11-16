@@ -1,0 +1,226 @@
+import React, { useState } from 'react';
+import { 
+  Menu, 
+  Search, 
+  Bell, 
+  LogIn, 
+  Sparkles, 
+  ExternalLink,
+  X,
+  LogOut
+} from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import type { NavTab } from '../../types';
+
+import { getEducationLevelShortLabel } from '../../utils/educationLevelHelper';
+
+interface AppTopbarProps {
+  currentTab: NavTab;
+  onSelectTab: (tab: NavTab) => void;
+  onOpenMobileMenu: () => void;
+  onOpenAuth: () => void;
+  onOpenProfile: () => void;
+}
+
+export const AppTopbar: React.FC<AppTopbarProps> = ({
+  currentTab,
+  onSelectTab,
+  onOpenMobileMenu,
+  onOpenAuth,
+  onOpenProfile,
+}) => {
+  const { user, profile, signOut } = useAuth();
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [isSearchFocused, setIsSearchFocused] = useState<boolean>(false);
+  const [showNotifications, setShowNotifications] = useState<boolean>(false);
+
+  // Ánh xạ tên trang ngắn gọn theo chuẩn hệ thống
+  const tabTitles: Record<NavTab, string> = {
+    overview: 'Tổng quan',
+    home: 'Tổng quan',
+    grading: 'Nhập điểm & Quản lý lớp',
+    classes_students: 'Nhập điểm & Quản lý lớp',
+    analytics: 'Tổng hợp & Phân tích',
+    exam_grading: 'Ra đề & Ngân hàng',
+    exam_practice: 'Ra đề & Ngân hàng',
+    ai_exam_creator: 'Ra đề & Ngân hàng',
+    question_bank: 'Ra đề & Ngân hàng',
+    saved_exams: 'Ra đề & Ngân hàng',
+    paper_grading: 'Ra đề & Ngân hàng',
+    lesson_plans: 'Kế hoạch bài dạy',
+    settings: 'Cài đặt',
+    feedback: 'Góp ý & Phản hồi',
+  };
+
+  const currentTitle = tabTitles[currentTab] || tabTitles.overview;
+
+  // Danh sách gợi ý tìm kiếm nhanh
+  const searchableModules: Array<{ tab: NavTab; label: string; keywords: string }> = [
+    { tab: 'overview', label: 'Tổng quan', keywords: 'dashboard trang chu tong quan' },
+    { tab: 'grading', label: 'Nhập điểm & Quản lý lớp', keywords: 'nhap diem nhanh lop hoc quan ly lop hoc sinh so diem ban phim giong noi ocr' },
+    { tab: 'analytics', label: 'Tổng hợp & Phân tích', keywords: 'tong hop phan tich pho diem hoc luc xuat excel bao cao thong tu 22 lop hoc' },
+    { tab: 'exam_grading', label: 'Ra đề & Ngân hàng', keywords: 'ra de ngan hang kho de luyen de tuyen sinh 10 thpt ma tran ai giao an 5512' },
+    { tab: 'settings', label: 'Cài đặt', keywords: 'cai dat cau hinh tai khoan mon hoc' },
+    { tab: 'feedback', label: 'Góp ý & Phản hồi', keywords: 'gop y phan hoi bao loi de xuat tinh nang' },
+  ];
+
+  const searchResults = searchQuery.trim()
+    ? searchableModules.filter(m => 
+        m.label.toLowerCase().includes(searchQuery.toLowerCase()) || 
+        m.keywords.toLowerCase().includes(searchQuery.toLowerCase())
+      )
+    : [];
+
+  return (
+    <header className="sticky top-0 z-30 h-16 w-full border-b border-border bg-surface/95 px-3 sm:px-5 md:px-6 backdrop-blur-md flex items-center justify-between gap-3">
+      {/* Khối bên trái: Nút Hamburger trên mobile & Breadcrumbs */}
+      <div className="flex items-center gap-3 min-w-0">
+        <button
+          type="button"
+          onClick={onOpenMobileMenu}
+          className="lg:hidden p-2 rounded-xl border border-border text-textSecondary hover:text-textPrimary hover:bg-slate-100 transition active:scale-95"
+          title="Mở menu"
+        >
+          <Menu className="h-4 w-4" />
+        </button>
+
+        <div className="flex items-center gap-2 min-w-0">
+          <span 
+            onClick={() => onSelectTab('overview')}
+            className="text-xs font-semibold text-textSecondary hover:text-primary cursor-pointer transition hidden md:inline"
+          >
+            EduFlow
+          </span>
+          <span className="text-slate-300 hidden md:inline">/</span>
+          <h1 className="text-xs sm:text-sm md:text-base font-bold text-textPrimary tracking-tight truncate">
+            {currentTitle}
+          </h1>
+        </div>
+      </div>
+
+      {/* Khối trung tâm / bên phải: Tìm kiếm & Tài khoản */}
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        {/* Ô tìm kiếm nhanh với dropdown gợi ý */}
+        <div className="relative hidden md:block w-48 lg:w-64">
+          <div className="relative flex items-center">
+            <Search className="absolute left-3 h-3.5 w-3.5 text-textSecondary pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onFocus={() => setIsSearchFocused(true)}
+              onBlur={() => setTimeout(() => setIsSearchFocused(false), 200)}
+              placeholder="Tìm nhanh phân hệ..."
+              className="w-full h-9 rounded-xl border border-border bg-slate-50/70 pl-8 pr-3 text-xs text-textPrimary placeholder:text-textSecondary/70 focus:border-primary focus:bg-white focus:outline-none transition"
+            />
+            {searchQuery && (
+              <button 
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 text-textSecondary hover:text-textPrimary"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+
+          {/* Dropdown kết quả tìm kiếm */}
+          {isSearchFocused && searchResults.length > 0 && (
+            <div className="absolute top-full left-0 right-0 mt-1.5 rounded-xl border border-border bg-surface p-1.5 shadow-lg z-50 animate-in fade-in space-y-0.5">
+              {searchResults.map((res) => (
+                <button
+                  key={res.tab}
+                  type="button"
+                  onMouseDown={() => {
+                    onSelectTab(res.tab);
+                    setSearchQuery('');
+                  }}
+                  className="w-full px-3 py-2 text-left rounded-lg text-xs font-medium text-textPrimary hover:bg-primary-light hover:text-primary transition flex items-center justify-between"
+                >
+                  <span className="truncate">{res.label}</span>
+                  <ExternalLink className="h-3 w-3 shrink-0 opacity-60" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Chuông thông báo */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setShowNotifications(!showNotifications)}
+            className="p-2 rounded-xl border border-border text-textSecondary hover:text-textPrimary hover:bg-slate-50 transition relative active:scale-95"
+            title="Thông báo hệ thống"
+          >
+            <Bell className="h-4 w-4" />
+            <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-primary" />
+          </button>
+
+          {showNotifications && (
+            <div className="absolute right-0 mt-2 w-72 rounded-2xl border border-border bg-surface p-3.5 shadow-xl z-50 animate-in fade-in space-y-2">
+              <div className="flex items-center justify-between border-b border-border pb-2">
+                <span className="text-xs font-bold text-textPrimary">Thông báo EduFlow</span>
+                <span className="text-[10px] text-primary font-semibold">Mới nhất</span>
+              </div>
+              <div className="space-y-2 text-xs">
+                <div className="p-2 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                  <div className="font-semibold text-textPrimary text-[11px] flex items-center gap-1">
+                    <Sparkles className="h-3 w-3 text-primary" />
+                    <span>Nâng cấp Ngân hàng câu hỏi riêng</span>
+                  </div>
+                  <p className="text-[10px] text-textSecondary">
+                    Hỗ trợ import câu hỏi trực tiếp từ Word, Excel và PDF, đối soát chống trùng lặp.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Khối Tài khoản giáo viên */}
+        {user ? (
+          <div className="flex items-center gap-1.5">
+            {profile?.education_level && (
+              <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-primary/10 text-primary border border-primary/20">
+                {getEducationLevelShortLabel(profile.education_level)}
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={onOpenProfile}
+              className="flex items-center gap-2 h-9 pl-2 pr-3 rounded-full border border-border bg-surface hover:bg-slate-50 transition active:scale-95"
+              title="Xem hồ sơ giáo viên"
+            >
+              <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-white text-[11px] font-bold">
+                {profile?.full_name ? profile.full_name.charAt(0).toUpperCase() : user.email?.charAt(0).toUpperCase() || 'G'}
+              </div>
+              <span className="text-xs font-semibold text-textPrimary max-w-[100px] sm:max-w-[130px] truncate">
+                {profile?.full_name || user.email?.split('@')[0]}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => signOut()}
+              className="p-2 rounded-xl border border-border text-textSecondary hover:text-rose-600 hover:bg-rose-50 transition active:scale-95"
+              title="Đăng xuất khỏi hệ thống"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold shadow-xs transition active:scale-95"
+          >
+            <LogIn className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Đăng nhập</span>
+          </button>
+        )}
+      </div>
+    </header>
+  );
+};
