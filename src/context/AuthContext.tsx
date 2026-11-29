@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { User, Session } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { clearInMemoryBackupCache } from '../utils/localBackupStorage';
+import { clearPwaCachesOnSignOut } from '../utils/pwaManager';
 import { formatAuthErrorVi } from '../utils/authErrorUx';
 import type { TeacherProfile, EducationLevel } from '../types';
 
@@ -276,6 +277,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       localStorage.removeItem(LOCAL_SESSION_KEY);
       clearInMemoryBackupCache();
+      await clearPwaCachesOnSignOut();
       if (supabase) {
         await supabase.auth.signOut();
       }

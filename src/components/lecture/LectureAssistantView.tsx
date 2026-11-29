@@ -82,6 +82,7 @@ interface LectureAssistantViewProps {
     lecture: TeacherLectureMaterial,
     sectionIds?: string[]
   ) => void;
+  onPresenterModeChange?: (active: boolean) => void;
 }
 
 type LectureSubView = 'create' | 'library' | 'editor' | 'presenter';
@@ -91,6 +92,7 @@ export const LectureAssistantView: React.FC<LectureAssistantViewProps> = ({
   incomingSource,
   onOpenLessonPlanMaterial,
   onPrepareQuickQuestionsFromLecture,
+  onPresenterModeChange,
 }) => {
   const { user, profile } = useAuth();
   const {
@@ -113,6 +115,13 @@ export const LectureAssistantView: React.FC<LectureAssistantViewProps> = ({
   const [subView, setSubView] = useState<LectureSubView>('create');
   const [activeLecture, setActiveLecture] = useState<TeacherLectureMaterial | null>(null);
   const [editorInitialMode, setEditorInitialMode] = useState<'edit' | 'preview'>('edit');
+
+  useEffect(() => {
+    onPresenterModeChange?.(subView === 'presenter');
+    return () => {
+      onPresenterModeChange?.(false);
+    };
+  }, [subView, onPresenterModeChange]);
 
   // Danh sách bài thuyết giảng cá nhân & kho giáo án nguồn để chọn
   const [savedLectures, setSavedLectures] = useState<TeacherLectureMaterial[]>([]);

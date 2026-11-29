@@ -79,7 +79,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     : [];
 
   return (
-    <header className="sticky top-0 z-30 h-[52px] sm:h-[54px] w-full border-b border-border bg-surface/95 px-3 sm:px-4 backdrop-blur-md flex items-center justify-between gap-2.5">
+    <header className="hidden md:flex sticky top-0 z-30 h-[52px] sm:h-[54px] w-full border-b border-border bg-surface/95 px-3 sm:px-4 backdrop-blur-md items-center justify-between gap-2.5">
       {/* Khối bên trái: Nút Hamburger trên mobile & Breadcrumbs */}
       <div className="flex items-center gap-2 min-w-0">
         <button

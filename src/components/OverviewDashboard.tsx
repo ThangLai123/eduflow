@@ -8,6 +8,10 @@ import {
   Users,
   GraduationCap,
   BookOpen,
+  Calendar,
+  FolderOpen,
+  HelpCircle,
+  Presentation,
   Sparkles,
   Clock,
   CreditCard,
@@ -213,8 +217,144 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
 
   const totalStudents = classesList.reduce((sum, c) => sum + (c.students?.length || 0), 0);
 
+  const mobileQuickTools: Array<{
+    id: string;
+    label: string;
+    tab: NavTab;
+    icon: React.ComponentType<{ className?: string }>;
+    tone: string;
+  }> = [
+    { id: 'grading', label: 'Nhập điểm', tab: 'grading', icon: Edit3, tone: 'bg-teal-50 text-teal-700 border-teal-200/80' },
+    { id: 'classes', label: 'Quản lý lớp', tab: 'classes_students', icon: Users, tone: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' },
+    { id: 'analytics', label: 'Phân tích', tab: 'analytics', icon: BarChart2, tone: 'bg-sky-50 text-sky-700 border-sky-200/80' },
+    { id: 'lesson', label: 'Giáo án AI', tab: 'lesson_plans', icon: BookOpen, tone: 'bg-blue-50 text-primary border-blue-200/80' },
+    { id: 'weekly', label: 'Kế hoạch tuần', tab: 'lesson_plans', icon: Calendar, tone: 'bg-indigo-50 text-indigo-700 border-indigo-200/80' },
+    { id: 'lecture', label: 'Thuyết giảng', tab: 'lecture_assistant', icon: Presentation, tone: 'bg-violet-50 text-violet-700 border-violet-200/80' },
+    { id: 'quick_q', label: 'Hỏi đáp nhanh', tab: 'quick_questions', icon: HelpCircle, tone: 'bg-amber-50 text-amber-700 border-amber-200/80' },
+    { id: 'exam', label: 'Tạo đề', tab: 'ai_exam_creator', icon: FileCheck2, tone: 'bg-rose-50 text-rose-700 border-rose-200/80' },
+    { id: 'library', label: 'Kho tài liệu', tab: 'saved_exams', icon: FolderOpen, tone: 'bg-slate-100 text-slate-700 border-slate-200' },
+  ];
+
   return (
-    <div className="mx-auto max-w-6xl pb-8 space-y-3.5 animate-in fade-in duration-150">
+    <div className="mx-auto max-w-6xl pb-4 md:pb-8 space-y-3.5 animate-in fade-in duration-150">
+      {/* ================================================================
+          MOBILE APP HOME (< 768px): Compact App Grid, Minimal Copy
+         ================================================================ */}
+      <div className="md:hidden space-y-3">
+        {/* Compact Account & Stats Strip */}
+        <div className="rounded-xl border border-border bg-surface p-3 shadow-2xs space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[11px] text-textSecondary font-medium">Xin chào</p>
+              <h1 className="text-[15px] font-bold text-textPrimary truncate">
+                {profile?.full_name ? `Thầy/Cô ${profile.full_name}` : 'Thầy/Cô EduFlow'}
+              </h1>
+            </div>
+            {planCode && (
+              <button
+                type="button"
+                onClick={() => onSelectTab('settings')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 cursor-pointer ${
+                  planCode === 'plus'
+                    ? 'bg-primary text-white border-primary'
+                    : planCode === 'basic'
+                    ? 'bg-blue-50 text-primary border-blue-200'
+                    : 'bg-slate-100 text-slate-800 border-slate-200'
+                }`}
+              >
+                {planCode === 'plus' && <Sparkles className="h-3 w-3" />}
+                <span>{planName || planCode.toUpperCase()}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-center">
+            <button
+              type="button"
+              onClick={() => onSelectTab('classes_students')}
+              className="rounded-lg bg-slate-50 py-1.5 px-1 active:scale-95 transition cursor-pointer"
+            >
+              <div className="text-sm font-extrabold text-teal-800">{classesList.length}</div>
+              <div className="text-[10px] font-medium text-textSecondary">Lớp học</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectTab('classes_students')}
+              className="rounded-lg bg-slate-50 py-1.5 px-1 active:scale-95 transition cursor-pointer"
+            >
+              <div className="text-sm font-extrabold text-textPrimary">{totalStudents}</div>
+              <div className="text-[10px] font-medium text-textSecondary">Học sinh</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectTab('saved_exams')}
+              className="rounded-lg bg-slate-50 py-1.5 px-1 active:scale-95 transition cursor-pointer"
+            >
+              <div className="text-sm font-extrabold text-primary">{savedExamsList.length}</div>
+              <div className="text-[10px] font-medium text-textSecondary">Đề đã lưu</div>
+            </button>
+          </div>
+        </div>
+
+        {/* Essential Compact Alerts (max 1 on mobile home to stay clean) */}
+        {activeAlerts.length > 0 && (
+          <div className="rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-2 text-xs text-blue-950 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Bell className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span className="font-semibold truncate">{activeAlerts[0].title}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleDismissAlert(activeAlerts[0].id)}
+              className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg text-blue-700 cursor-pointer shrink-0"
+              aria-label="Ẩn thông báo"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* 3-Column Mobile App Tool Grid (Icon + Short Label ONLY) */}
+        <div className="rounded-xl border border-border bg-surface p-3 shadow-2xs space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-bold text-textPrimary uppercase tracking-wider">
+              Công cụ giảng dạy
+            </h2>
+            <button
+              type="button"
+              onClick={() => onSelectTab('pricing')}
+              className="text-[11px] font-semibold text-primary cursor-pointer"
+            >
+              Bảng giá
+            </button>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {mobileQuickTools.map((tool) => {
+              const Icon = tool.icon;
+              return (
+                <button
+                  key={tool.id}
+                  type="button"
+                  onClick={() => onSelectTab(tool.tab)}
+                  className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-slate-50 active:scale-95 py-3 px-1.5 min-h-[82px] transition cursor-pointer"
+                >
+                  <span className={`h-10 w-10 rounded-xl border flex items-center justify-center ${tool.tone}`}>
+                    <Icon className="h-[18px] w-[18px]" />
+                  </span>
+                  <span className="text-[10.5px] min-[360px]:text-[11px] font-semibold text-textPrimary text-center leading-tight line-clamp-2">
+                    {tool.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* ================================================================
+          DESKTOP & TABLET DASHBOARD (>= 768px)
+         ================================================================ */}
+      <div className="hidden md:block space-y-3.5">
       {/* 1. Thông tin tài khoản & Gói sử dụng hiện tại */}
       <div className="rounded-[10px] border border-border bg-surface p-3.5 sm:p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1 min-w-0">
@@ -605,6 +745,7 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
             </div>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

@@ -181,7 +181,7 @@ export const PayosQrCheckoutPanel: React.FC<PayosQrCheckoutPanelProps> = ({
                 href={order.checkoutUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2"
+                className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shadow-xs active:scale-[0.99] transition"
               >
                 <span>Mở trang thanh toán payOS</span>
                 <ExternalLink className="w-4 h-4 shrink-0" />
@@ -192,11 +192,15 @@ export const PayosQrCheckoutPanel: React.FC<PayosQrCheckoutPanelProps> = ({
               </div>
             )}
 
+            <p className="text-[11px] text-slate-600 leading-snug text-center px-1">
+              Dùng trên <strong>1 điện thoại</strong>: Mở trang payOS để tải ảnh QR vào app ngân hàng hoặc sao chép nhanh STK &amp; nội dung bên cạnh.
+            </p>
+
             {order.qrCode && (
               <button
                 type="button"
                 onClick={() => void handleCopy('qr', order.qrCode || '')}
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 {copiedField === 'qr' ? (
                   <>
@@ -211,6 +215,36 @@ export const PayosQrCheckoutPanel: React.FC<PayosQrCheckoutPanelProps> = ({
                 )}
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() =>
+                void handleCopy(
+                  'all',
+                  [
+                    bankInfo?.accountNumber ? `STK: ${bankInfo.accountNumber}` : '',
+                    bankInfo?.accountName ? `Chu TK: ${bankInfo.accountName}` : '',
+                    `So tien: ${order.amountVnd} VND`,
+                    `Noi dung: ${transferContent}`,
+                  ]
+                    .filter(Boolean)
+                    .join('\n')
+                )
+              }
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/70 text-indigo-800 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              {copiedField === 'all' ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Đã sao chép toàn bộ thông tin chuyển khoản</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Chép nhanh toàn bộ STK, Số tiền &amp; Nội dung</span>
+                </>
+              )}
+            </button>
           </div>
         </div>
 

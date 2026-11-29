@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
+  Camera,
   Upload,
   RotateCw,
   Trash2,
@@ -98,6 +99,7 @@ export const ImageGradingPanel: React.FC<ImageGradingPanelProps> = ({
   const [isDraggingOver, setIsDraggingOver] = useState<boolean>(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const batchFileInputRef = useRef<HTMLInputElement>(null);
   const workerRef = useRef<any>(null);
 
@@ -1149,6 +1151,18 @@ export const ImageGradingPanel: React.FC<ImageGradingPanelProps> = ({
             />
             <input
               type="file"
+              ref={cameraInputRef}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleUploadSingle(f);
+                e.target.value = '';
+              }}
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+            />
+            <input
+              type="file"
               ref={batchFileInputRef}
               onChange={(e) => {
                 if (e.target.files) handleMultipleFiles(Array.from(e.target.files));
@@ -1162,13 +1176,23 @@ export const ImageGradingPanel: React.FC<ImageGradingPanelProps> = ({
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <button
                 type="button"
+                onClick={() => cameraInputRef.current?.click()}
+                disabled={isProcessing}
+                className="sm:hidden flex-1 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-primary text-white px-3 text-xs font-bold shadow-xs active:scale-95 transition disabled:opacity-50"
+              >
+                <Camera className="h-4 w-4 shrink-0" />
+                <span>Chụp ảnh</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => batchFileInputRef.current?.click()}
                 disabled={isProcessing}
-                className="flex-1 sm:flex-initial inline-flex h-8.5 sm:h-8 items-center justify-center gap-1.5 rounded-md border border-border bg-white px-3 text-xs font-medium text-textPrimary hover:bg-slate-50 transition shadow-2xs disabled:opacity-50"
+                className="flex-1 sm:flex-initial inline-flex min-h-[44px] sm:min-h-0 sm:h-8 items-center justify-center gap-1.5 rounded-lg sm:rounded-md border border-border bg-white px-3 text-xs font-medium text-textPrimary hover:bg-slate-50 transition shadow-2xs disabled:opacity-50"
               >
                 <Upload className="h-3.5 w-3.5 text-primary" />
                 <span className="hidden sm:inline">Tải ảnh từ máy tính (chọn 1 hoặc nhiều)</span>
-                <span className="sm:hidden">Tải / Chụp ảnh</span>
+                <span className="sm:hidden">Chọn từ thư viện</span>
               </button>
 
               <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-blue-50/80 border border-blue-200 text-primary text-2xs font-semibold">

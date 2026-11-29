@@ -13,6 +13,7 @@ import {
   FolderOpen,
   Loader2,
   Lock,
+  MoreVertical,
   Plus,
   Presentation,
   RefreshCw,
@@ -20,6 +21,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import { MobileBottomSheet } from '../layout/mobile/MobileBottomSheet';
 import type { LessonPlanMaterialStatus } from '../../types/lessonPlan';
 import type { TeacherLessonMaterial } from '../../types/weeklyLessonPlan';
 import { getEducationLevelShortLabel } from '../../utils/educationLevelHelper';
@@ -104,6 +106,7 @@ export const LessonMaterialLibraryView: React.FC<LessonMaterialLibraryViewProps>
   const [sortOrder, setSortOrder] = useState<'updated_desc' | 'updated_asc' | 'created_desc'>('updated_desc');
 
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [mobileMenuMaterial, setMobileMenuMaterial] = useState<TeacherLessonMaterial | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -398,7 +401,62 @@ export const LessonMaterialLibraryView: React.FC<LessonMaterialLibraryViewProps>
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <>
+        {/* Mobile Compact File-Manager List (< 768px) */}
+        <div className="md:hidden divide-y divide-slate-100 rounded-xl border border-border bg-white overflow-hidden">
+          {filteredMaterials.map((item) => {
+            const badge = STATUS_BADGES[item.status] || STATUS_BADGES.draft;
+            const isWeekly = item.materialType === 'lesson_plan_weekly';
+            return (
+              <div
+                key={`mobile-doc-${item.id}`}
+                className="flex items-center gap-2.5 px-3 py-2.5 bg-white active:bg-slate-50 transition"
+              >
+                <button
+                  type="button"
+                  onClick={() => onOpenMaterial(item, false)}
+                  className="flex-1 min-w-0 flex items-start gap-2.5 text-left cursor-pointer"
+                >
+                  <span
+                    className={`mt-0.5 h-9 w-9 rounded-lg border flex items-center justify-center shrink-0 ${
+                      isWeekly
+                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                        : 'bg-blue-50 text-primary border-blue-200'
+                    }`}
+                  >
+                    {isWeekly ? <Calendar className="h-4 w-4" /> : <BookOpen className="h-4 w-4" />}
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="text-[13px] font-bold text-textPrimary line-clamp-1">
+                      {item.title}
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-textSecondary">
+                      <span className="font-semibold text-primary">{item.metadata.subject}</span>
+                      <span>•</span>
+                      <span>Lớp {item.metadata.grade}</span>
+                      <span>•</span>
+                      <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold border ${badge.className}`}>
+                        {badge.label}
+                      </span>
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuMaterial(item)}
+                  className="min-h-[44px] min-w-[44px] -mr-1.5 flex items-center justify-center rounded-xl text-textSecondary hover:text-textPrimary hover:bg-slate-100 active:scale-95 transition shrink-0 cursor-pointer"
+                  aria-label={`Tùy chọn cho ${item.title}`}
+                >
+                  <MoreVertical className="h-4 w-4" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Desktop & Tablet Card Grid (>= 768px) */}
+        <div className="hidden md:grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {filteredMaterials.map((item) => {
             const badge = STATUS_BADGES[item.status] || STATUS_BADGES.draft;
             const isWeekly = item.materialType === 'lesson_plan_weekly';
@@ -630,6 +688,132 @@ export const LessonMaterialLibraryView: React.FC<LessonMaterialLibraryViewProps>
             );
           })}
         </div>
+
+        {/* Mobile 3-Dot Action Sheet */}
+        <MobileBottomSheet
+          isOpen={Boolean(mobileMenuMaterial)}
+          onClose={() => setMobileMenuMaterial(null)}
+          title={mobileMenuMaterial?.title || 'Thao tác tài liệu'}
+          subtitle={
+            mobileMenuMaterial
+              ? `${mobileMenuMaterial.metadata.subject} • Lớp ${mobileMenuMaterial.metadata.grade} • Cập nhật ${formatDateTime(mobileMenuMaterial.updatedAt)}`
+              : undefined
+          }
+        >
+          {mobileMenuMaterial && (
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = mobileMenuMaterial;
+                  setMobileMenuMaterial(null);
+                  onOpenMaterial(target, false);
+                }}
+                className="w-full min-h-[46px] px-3.5 rounded-xl bg-primary text-white text-xs font-bold flex items-center justify-between cursor-pointer"
+              >
+                <span>Mở chỉnh sửa</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = mobileMenuMaterial;
+                    setMobileMenuMaterial(null);
+                    onOpenMaterial(target, true);
+                  }}
+                  className="min-h-[44px] px-3 rounded-xl border border-border bg-white text-xs font-semibold text-textPrimary flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Eye className="h-4 w-4 text-primary" />
+                  <span>Xem trước</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = mobileMenuMaterial;
+                    setMobileMenuMaterial(null);
+                    void handleDuplicate(target);
+                  }}
+                  className="min-h-[44px] px-3 rounded-xl border border-border bg-white text-xs font-semibold text-textPrimary flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="h-4 w-4 text-primary" />
+                  <span>Sao chép</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = mobileMenuMaterial;
+                    setMobileMenuMaterial(null);
+                    void handleExportWord(target);
+                  }}
+                  className="min-h-[44px] px-3 rounded-xl border border-blue-200 bg-blue-50/70 text-xs font-bold text-primary flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <FileText className="h-4 w-4" />
+                  <span>Xuất Word</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = mobileMenuMaterial;
+                    setMobileMenuMaterial(null);
+                    void handleExportPdf(target);
+                  }}
+                  className="min-h-[44px] px-3 rounded-xl border border-emerald-200 bg-emerald-50/70 text-xs font-bold text-emerald-800 flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>Xuất PDF</span>
+                </button>
+              </div>
+
+              {onPrepareLecture && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = mobileMenuMaterial;
+                    setMobileMenuMaterial(null);
+                    onPrepareLecture(target);
+                  }}
+                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-indigo-200 bg-indigo-50/70 text-indigo-800 text-xs font-bold flex items-center gap-2 cursor-pointer"
+                >
+                  <Presentation className="h-4 w-4" />
+                  <span>Chuyển sang Thuyết giảng AI</span>
+                </button>
+              )}
+
+              {onPrepareQuickQuestions && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = mobileMenuMaterial;
+                    setMobileMenuMaterial(null);
+                    onPrepareQuickQuestions(target);
+                  }}
+                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-sky-200 bg-sky-50/70 text-sky-800 text-xs font-bold flex items-center gap-2 cursor-pointer"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  <span>Tạo câu hỏi hỏi đáp nhanh</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  const target = mobileMenuMaterial;
+                  setMobileMenuMaterial(null);
+                  if (window.confirm(`Xác nhận xóa vĩnh viễn "${target.title}"?`)) {
+                    void onDeleteMaterial(target.id);
+                  }
+                }}
+                className="w-full min-h-[44px] px-3.5 rounded-xl border border-rose-200 bg-rose-50/60 text-rose-700 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>Xóa tài liệu</span>
+              </button>
+            </div>
+          )}
+        </MobileBottomSheet>
+        </>
       )}
     </div>
   );

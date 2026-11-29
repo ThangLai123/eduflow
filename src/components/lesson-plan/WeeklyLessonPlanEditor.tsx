@@ -777,6 +777,56 @@ export const WeeklyLessonPlanEditor: React.FC<WeeklyLessonPlanEditorProps> = ({
             </div>
           </div>
 
+          {/* Thanh chuyển tiết cuộn ngang trên Mobile & Tablet (< lg) */}
+          <div className="lg:hidden space-y-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+              <button
+                type="button"
+                onClick={() => setSelectedKey('overview')}
+                className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 inline-flex items-center gap-1.5 border transition cursor-pointer ${
+                  selectedKey === 'overview'
+                    ? 'bg-primary text-white border-primary shadow-xs'
+                    : 'bg-white text-textPrimary border-border hover:bg-slate-50'
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5" />
+                <span>Tổng quan tuần</span>
+              </button>
+
+              {content.weeklyPeriods.map((p, idx) => {
+                const active = selectedKey === p.periodId;
+                return (
+                  <button
+                    key={`mobile-tab-${p.periodId}`}
+                    type="button"
+                    onClick={() => setSelectedKey(p.periodId)}
+                    className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 inline-flex items-center gap-1 border transition cursor-pointer ${
+                      active
+                        ? 'bg-primary text-white border-primary shadow-xs'
+                        : 'bg-white text-textSecondary border-border hover:bg-slate-50'
+                    }`}
+                  >
+                    <span>Tiết {p.periodNumber || idx + 1}</span>
+                    <span className={`text-[10px] font-medium ${active ? 'text-blue-100' : 'text-slate-400'}`}>
+                      ({p.durationMinutes}p)
+                    </span>
+                  </button>
+                );
+              })}
+
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={addNewPeriod}
+                  className="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 inline-flex items-center gap-1 border border-dashed border-primary/50 bg-blue-50/70 text-primary cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Thêm tiết</span>
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Cột trái Desktop: Danh sách tiết & Thông tin tuần */}
             <aside className="hidden lg:block lg:col-span-3 sticky top-4 space-y-3">

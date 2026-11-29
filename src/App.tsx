@@ -1,9 +1,24 @@
 import { Suspense, lazy, useState, useEffect, useCallback, useMemo } from 'react';
+import {
+  BookOpen,
+  FileCheck2,
+  FolderOpen,
+  HelpCircle,
+  Lock,
+  Presentation,
+  Sparkles,
+} from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SubscriptionProvider } from './context/SubscriptionContext';
 import { useEntitlements } from './hooks/useEntitlements';
+import { useMobileViewport } from './hooks/useMobileViewport';
 import { AppSidebar } from './components/layout/AppSidebar';
 import { AppTopbar } from './components/layout/AppTopbar';
+import { MobileHeader } from './components/layout/mobile/MobileHeader';
+import { MobileBottomNavigation } from './components/layout/mobile/MobileBottomNavigation';
+import { MobileBottomSheet } from './components/layout/mobile/MobileBottomSheet';
+import { PwaStatusBanners } from './components/pwa/PwaStatusBanners';
+import { PwaInstallGuideModal } from './components/pwa/PwaInstallGuideModal';
 import { PublicLandingView } from './components/PublicLandingView';
 import { AuthModal } from './components/AuthModal';
 import { PricingView } from './components/PricingView';
@@ -121,9 +136,14 @@ function MainLayout() {
   });
   const [examSection, setExamSection] = useState<ExamModuleSection>('create_exam');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [mobileHubSheet, setMobileHubSheet] = useState<'teaching' | 'documents' | null>(null);
+  const [isFullscreenPresenter, setIsFullscreenPresenter] = useState(false);
+  const [isPwaInstallOpen, setIsPwaInstallOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const { isVirtualKeyboardOpen } = useMobileViewport();
 
   // Tự động đánh dấu nhóm tab đã truy cập để lazy-load lần đầu rồi giữ nguyên state khi chuyển qua lại
   useEffect(() => {
@@ -334,6 +354,7 @@ function MainLayout() {
   if (!user) {
     return (
       <>
+        <PwaStatusBanners />
         <PublicLandingView 
           onOpenLogin={() => {
             setAuthMode('login');
@@ -357,10 +378,20 @@ function MainLayout() {
     );
   }
 
+  const isSecondaryMobileTab =
+    currentTab === 'analytics' ||
+    currentTab === 'pricing' ||
+    currentTab === 'feedback' ||
+    currentTab === 'classes_students' ||
+    currentTab === 'exam_practice' ||
+    currentTab === 'ai_exam_creator';
+
+  const hideMobileBottomNav = isFullscreenPresenter || isVirtualKeyboardOpen;
+
   // Khi đã đăng nhập thành công: Mở không gian làm việc Dashboard & các phân hệ giáo viên
   return (
     <div className="flex h-[100dvh] w-full min-h-[100dvh] overflow-hidden bg-background text-textPrimary font-sans">
-      {/* 1. Sidebar bên trái: Danh mục phân hệ & Trạng thái phần mềm */}
+      {/* 1. Sidebar bên trái (Desktop & Tablet drawer; Mobile dùng MobileBottomNavigation) */}
       <AppSidebar
         currentTab={currentTab}
         onSelectTab={(tab) => {
@@ -370,11 +401,27 @@ function MainLayout() {
         isOpenMobile={isMobileMenuOpen}
         onCloseMobile={() => setIsMobileMenuOpen(false)}
         lockedTabs={sidebarLockedTabs}
+        isCollapsedDesktop={isSidebarCollapsed}
+        onToggleCollapseDesktop={() => setIsSidebarCollapsed((v) => !v)}
       />
 
       {/* 2. Cột nội dung chính bên phải */}
       <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
-        {/* Topbar phía trên: Tiêu đề, Breadcrumbs, Tìm kiếm & Tài khoản */}
+        {/* PWA Offline & Safe Update Banners */}
+        <PwaStatusBanners />
+
+        {/* Mobile App Header (< 768px) */}
+        {!isFullscreenPresenter && (
+          <MobileHeader
+            currentTab={currentTab}
+            onSelectTab={handleSelectTab}
+            onOpenProfile={() => setIsProfileOpen(true)}
+            canGoBack={isSecondaryMobileTab}
+            onBack={() => handleSelectTab('overview')}
+          />
+        )}
+
+        {/* Topbar Desktop & Tablet (>= 768px) */}
         <AppTopbar
           currentTab={currentTab}
           onSelectTab={handleSelectTab}
@@ -384,7 +431,13 @@ function MainLayout() {
         />
 
         {/* Viewport nội dung trung tâm: Lazy-load lần đầu & giữ nguyên state khi chuyển đổi module */}
-        <main className="flex-1 overflow-y-auto p-2.5 sm:p-3.5 md:p-4 no-scrollbar pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]">
+        <main
+          className={`flex-1 overflow-y-auto p-2.5 sm:p-3.5 md:p-4 no-scrollbar ${
+            hideMobileBottomNav
+              ? 'pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]'
+              : 'pb-[calc(env(safe-area-inset-bottom,0px)+4.75rem)] md:pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]'
+          }`}
+        >
           {/* Phân hệ 0: Tổng quan Hệ thống (Dashboard) */}
           <div className={currentTab === 'overview' || currentTab === 'home' ? 'block' : 'hidden'}>
             {mountedGroups.overview && (
@@ -486,6 +539,7 @@ function MainLayout() {
                       sectionIds,
                     })
                   }
+                  onPresenterModeChange={setIsFullscreenPresenter}
                 />
               </Suspense>
             )}
@@ -511,6 +565,7 @@ function MainLayout() {
                       quickQuestions: qq,
                     })
                   }
+                  onPresenterModeChange={setIsFullscreenPresenter}
                 />
               </Suspense>
             )}
@@ -540,12 +595,157 @@ function MainLayout() {
           <div className={currentTab === 'settings' ? 'block' : 'hidden'}>
             {mountedGroups.settings && (
               <Suspense fallback={<ModuleLoadingFallback />}>
-                <SettingsView onNavigate={handleSelectTab} />
+                <SettingsView
+                  onNavigate={handleSelectTab}
+                  onOpenProfile={() => setIsProfileOpen(true)}
+                  onOpenPwaInstallGuide={() => setIsPwaInstallOpen(true)}
+                />
               </Suspense>
             )}
           </div>
         </main>
       </div>
+
+      {/* Thanh điều hướng dưới cùng cho Mobile App Shell (< 768px) */}
+      <MobileBottomNavigation
+        currentTab={currentTab}
+        hidden={hideMobileBottomNav}
+        onSelectHome={() => handleSelectTab('overview')}
+        onSelectGrading={() => handleSelectTab('grading')}
+        onOpenTeachingHub={() => setMobileHubSheet('teaching')}
+        onOpenDocumentsHub={() => setMobileHubSheet('documents')}
+        onSelectAccount={() => handleSelectTab('settings')}
+      />
+
+      {/* Bottom Sheet: Chọn nhanh công cụ Giảng dạy trên Mobile */}
+      <MobileBottomSheet
+        isOpen={mobileHubSheet === 'teaching'}
+        onClose={() => setMobileHubSheet(null)}
+        title="Công cụ giảng dạy"
+        subtitle="Chọn phân hệ soạn giảng & kiểm tra"
+      >
+        <div className="space-y-2">
+          {[
+            {
+              tab: 'lesson_plans' as NavTab,
+              label: 'Giáo án AI & Kế hoạch tuần',
+              icon: BookOpen,
+              lock: sidebarLockedTabs.lesson_plans,
+            },
+            {
+              tab: 'lecture_assistant' as NavTab,
+              label: 'Trợ lý thuyết giảng AI',
+              icon: Presentation,
+              lock: sidebarLockedTabs.lecture_assistant,
+            },
+            {
+              tab: 'quick_questions' as NavTab,
+              label: 'Hỏi đáp nhanh trên lớp',
+              icon: HelpCircle,
+              lock: sidebarLockedTabs.quick_questions,
+            },
+            {
+              tab: 'ai_exam_creator' as NavTab,
+              label: 'Tạo bài kiểm tra Hybrid',
+              icon: Sparkles,
+              lock: undefined,
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = currentTab === item.tab;
+            return (
+              <button
+                key={item.tab}
+                type="button"
+                onClick={() => {
+                  handleSelectTab(item.tab);
+                  setMobileHubSheet(null);
+                }}
+                className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-3 text-left transition active:scale-[0.99] cursor-pointer ${
+                  active
+                    ? 'border-primary bg-blue-50/70 text-primary font-bold'
+                    : 'border-border bg-white text-textPrimary hover:bg-slate-50 font-semibold'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="h-9 w-9 rounded-lg bg-blue-50 text-primary flex items-center justify-center shrink-0">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="text-[13px] truncate">{item.label}</span>
+                </div>
+                {item.lock && (
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-extrabold shrink-0">
+                    <Lock className="h-2.5 w-2.5" />
+                    {item.lock}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </MobileBottomSheet>
+
+      {/* Bottom Sheet: Truy cập nhanh Kho tài liệu trên Mobile */}
+      <MobileBottomSheet
+        isOpen={mobileHubSheet === 'documents'}
+        onClose={() => setMobileHubSheet(null)}
+        title="Kho tài liệu của tôi"
+        subtitle="Mở nhanh học liệu & đề kiểm tra đã lưu"
+      >
+        <div className="space-y-2">
+          {[
+            {
+              tab: 'lesson_plans' as NavTab,
+              label: 'Kho giáo án & Kế hoạch tuần',
+              icon: BookOpen,
+            },
+            {
+              tab: 'lecture_assistant' as NavTab,
+              label: 'Kho bài thuyết giảng',
+              icon: Presentation,
+            },
+            {
+              tab: 'quick_questions' as NavTab,
+              label: 'Kho câu hỏi hỏi đáp nhanh',
+              icon: HelpCircle,
+            },
+            {
+              tab: 'saved_exams' as NavTab,
+              label: 'Kho đề kiểm tra đã lưu',
+              icon: FileCheck2,
+            },
+            {
+              tab: 'exam_practice' as NavTab,
+              label: 'Kho đề mẫu tham khảo',
+              icon: FolderOpen,
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.tab}
+                type="button"
+                onClick={() => {
+                  handleSelectTab(item.tab);
+                  setMobileHubSheet(null);
+                }}
+                className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border border-border bg-white hover:bg-slate-50 text-textPrimary font-semibold flex items-center gap-3 text-left transition active:scale-[0.99] cursor-pointer"
+              >
+                <span className="h-9 w-9 rounded-lg bg-slate-100 text-primary flex items-center justify-center shrink-0">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className="text-[13px] truncate">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </MobileBottomSheet>
+
+      {/* Modal hướng dẫn cài đặt PWA (chỉ mở khi người dùng bấm) */}
+      <PwaInstallGuideModal
+        isOpen={isPwaInstallOpen}
+        onClose={() => setIsPwaInstallOpen(false)}
+      />
 
       {/* Modals Xác thực & Hồ sơ (chỉ tải khi cần hiển thị) */}
       {isAuthOpen && (

@@ -25,7 +25,9 @@ describe('Phase 06D.1 – Release Readiness, Vercel Config & Secret Hygiene', ()
     expect(headerMap['X-Content-Type-Options']).toBe('nosniff');
     expect(headerMap['X-Frame-Options']).toBe('DENY');
     expect(headerMap['Referrer-Policy']).toBe('strict-origin-when-cross-origin');
-    expect(headerMap['Permissions-Policy']).toContain('camera=()');
+    expect(headerMap['Permissions-Policy']).toContain('camera=(self)');
+    expect(headerMap['Permissions-Policy']).toContain('microphone=(self)');
+    expect(headerMap['Permissions-Policy']).toContain('geolocation=()');
   });
 
   it('.gitignore chặn .env, .env.local, supabase/.temp và các file backup dump', () => {

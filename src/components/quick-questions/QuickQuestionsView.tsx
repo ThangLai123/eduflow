@@ -75,6 +75,7 @@ interface QuickQuestionsViewProps {
   onUpgradeClick: () => void;
   onOpenSourceMaterial?: (ref: QuickQuestionSourceReference) => void;
   onCreateAssessmentFromQuestions?: (material: TeacherQuickQuestionsMaterial) => void;
+  onPresenterModeChange?: (active: boolean) => void;
 }
 
 type ViewTab = 'create' | 'library' | 'editor';
@@ -87,6 +88,7 @@ export const QuickQuestionsView: React.FC<QuickQuestionsViewProps> = ({
   onUpgradeClick,
   onOpenSourceMaterial,
   onCreateAssessmentFromQuestions,
+  onPresenterModeChange,
 }) => {
   const {
     hasFeature,
@@ -152,6 +154,13 @@ export const QuickQuestionsView: React.FC<QuickQuestionsViewProps> = ({
   const [editorStatus, setEditorStatus] = useState<LessonPlanMaterialStatus>('draft');
   const [isDirty, setIsDirty] = useState(false);
   const [presenterItem, setPresenterItem] = useState<TeacherQuickQuestionsMaterial | null>(null);
+
+  useEffect(() => {
+    onPresenterModeChange?.(Boolean(presenterItem));
+    return () => {
+      onPresenterModeChange?.(false);
+    };
+  }, [presenterItem, onPresenterModeChange]);
 
   const loadSourcesAndLibrary = useCallback(async () => {
     setLibraryLoading(true);

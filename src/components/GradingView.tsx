@@ -87,6 +87,7 @@ export const GradingView: React.FC<GradingViewProps> = ({
   const [isExporting, setIsExporting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [mobileSearchQuery, setMobileSearchQuery] = useState('');
 
   // Danh sách lớp học từ Supabase (Cách 2 - Tùy chọn)
   const { user, profile } = useAuth();
@@ -840,7 +841,76 @@ export const GradingView: React.FC<GradingViewProps> = ({
       )}
 
       {/* 3. BẢNG NHẬP LIỆU CHỈ ĐÚNG 2 CỘT DỮ LIỆU: HỌ VÀ TÊN & ĐIỂM (Section II) */}
-      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+      {/* Mobile Compact Student List (< 768px): Dễ chạm, bàn phím số, không bóp bảng desktop */}
+      <div className="md:hidden rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+        {rows.length > 5 && (
+          <div className="p-2.5 border-b border-slate-100 bg-slate-50/70">
+            <input
+              type="search"
+              value={mobileSearchQuery}
+              onChange={(e) => setMobileSearchQuery(e.target.value)}
+              placeholder="Tìm nhanh tên học sinh..."
+              className="w-full h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-primary focus:outline-none"
+            />
+          </div>
+        )}
+
+        <div className="divide-y divide-slate-100">
+          {rows
+            .map((row, index) => ({ row, index }))
+            .filter(({ row }) => {
+              const q = mobileSearchQuery.trim().toLowerCase();
+              if (!q) return true;
+              return row.studentName.toLowerCase().includes(q);
+            })
+            .map(({ row, index }) => (
+              <div
+                key={`mobile-${row.id}`}
+                className="flex items-center gap-2 px-2.5 py-2 bg-white active:bg-slate-50/60"
+              >
+                <span className="w-6 text-center text-[11px] font-mono font-bold text-slate-400 shrink-0">
+                  {row.stt || index + 1}
+                </span>
+
+                <input
+                  type="text"
+                  value={row.studentName}
+                  onChange={(e) => handleUpdateCell(row.id, 'studentName', e.target.value)}
+                  placeholder="Họ và tên học sinh..."
+                  className="flex-1 min-w-0 min-h-[44px] rounded-lg border border-slate-200/80 bg-slate-50/40 px-2.5 text-sm font-medium text-slate-900 focus:border-primary focus:bg-white focus:outline-none"
+                />
+
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={row.scoreRaw}
+                  onChange={(e) => handleUpdateCell(row.id, 'scoreRaw', e.target.value)}
+                  placeholder="Điểm"
+                  aria-label={`Điểm của ${row.studentName || `học sinh ${row.stt || index + 1}`}`}
+                  className="w-[74px] min-h-[44px] shrink-0 text-center font-extrabold rounded-lg border border-primary/30 bg-blue-50/40 text-primary focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => handleDeleteRow(row.id)}
+                  className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 active:scale-95 transition shrink-0 cursor-pointer"
+                  title="Xóa dòng này"
+                  aria-label={`Xóa học sinh dòng ${row.stt || index + 1}`}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
+          <span>Tổng số học sinh: <strong className="text-slate-800">{rows.length}</strong></span>
+          <span>Đã nhập điểm: <strong className="text-primary">{rows.filter((r) => r.scoreRaw.trim() !== '').length}</strong></span>
+        </div>
+      </div>
+
+      {/* Desktop & Tablet Full Keyboard Table (>= 768px) */}
+      <div className="hidden md:block rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs sm:text-[13px]">
             <thead>
