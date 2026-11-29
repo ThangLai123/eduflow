@@ -68,6 +68,10 @@ export interface PaymentOrderRecord {
   planName: string;
   billingCycle: BillingCycle;
   durationMonths: number;
+  originalAmountVnd?: number | null;
+  discountAmountVnd?: number;
+  promotionId?: string | null;
+  promotionCode?: string | null;
   amountVnd: number;
   paidAmountVnd?: number | null;
   currency: 'VND';

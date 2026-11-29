@@ -4,8 +4,8 @@
 - **Dự án Supabase Production:** `xjwzlynfkjnzuwuwgvgt` (`EduFlow`)
 - **Workspace Teacher Web:** `D:\ToolNhapDiem\eduflow-web` (nhánh `feature/eduflow-v2-subscriptions`, đang chạy tại `http://localhost:5175`)
 - **Workspace Bank Admin:** `D:\ToolNhapDiem\eduflow-bank-admin` (đang chạy tại `http://localhost:5174`)
-- **Tài khoản giáo viên kiểm thử thật:** `minhthang160805@gmail.com` (`UUID: 28bfc741-c3d1-4067-93e3-db64bd8631e3`, cấp THCS – Toán học)
-- **Tài khoản Admin:** `phamcongbang210205@gmail.com` (`UUID: f483c47c-4ef0-40db-93fc-82be97bb9913`)
+- **Tài khoản giáo viên kiểm thử thật:** `[REDACTED_OWNER_TEACHER_EMAIL]` (`UUID: 28bfc741-c3d1-4067-93e3-db64bd8631e3`, cấp THCS – Toán học)
+- **Tài khoản Admin:** `[REDACTED_ADMIN_EMAIL]` (`UUID: f483c47c-4ef0-40db-93fc-82be97bb9913`)
 
 > **Nguyên tắc nghiệm thu trung thực:** Báo cáo phân biệt rõ **`PASS`** (đã xác minh trực tiếp trên Production hoặc test tự động thật), **`FAIL`** (phát hiện lỗi), và **`NOT TESTED`** (chưa chạy thao tác thật vì cần xác nhận từ chủ dự án hoặc cần thao tác trực tiếp bằng phiên trình duyệt giáo viên). Không thay đổi Subscription, giá gói, payOS, không mở bán đại trà, không chạy migration Production mới và không gọi thêm Gemini ngoài phê duyệt.
 

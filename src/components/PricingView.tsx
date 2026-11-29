@@ -39,6 +39,11 @@ import {
 import type { PaymentOrderRecord, SubscriptionRequestType } from '../types/paymentOrder';
 import { SubscriptionCheckoutView } from './subscription/SubscriptionCheckoutView';
 import { PaymentResultView } from './subscription/PaymentResultView';
+import {
+  fetchPublicActivePromotions,
+  resolveDisplayPromotionForPlan,
+  type PublicPromotionItem,
+} from '../services/promotionAndCmsService';
 import type { NavTab } from '../types';
 
 interface PricingViewProps {
@@ -65,8 +70,20 @@ export const PricingView: React.FC<PricingViewProps> = ({
   const [checkoutRequestType, setCheckoutRequestType] = useState<SubscriptionRequestType>('new');
   const [returnOrderResult, setReturnOrderResult] = useState<PaymentOrderRecord | null>(null);
   const [checkoutEligibility, setCheckoutEligibility] = useState<CheckoutEligibility | null>(null);
+  const [activePromotions, setActivePromotions] = useState<PublicPromotionItem[]>([]);
   const { user, profile } = useAuth();
   const subscriptionCtx = useSubscription();
+
+  // Tải ưu đãi công khai đang hiệu lực từ EduFlow Admin (tự động quay về giá gốc khi hết hạn)
+  useEffect(() => {
+    let cancelled = false;
+    void fetchPublicActivePromotions().then((rows) => {
+      if (!cancelled) setActivePromotions(rows);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Tải trạng thái allowlist kiểm thử từ backend (`get_my_checkout_eligibility`), không hardcode UUID/email
   useEffect(() => {
@@ -496,6 +513,19 @@ export const PricingView: React.FC<PricingViewProps> = ({
         {displayPlans.map((plan) => {
           const priceInfo = formatPlanPriceDisplay(plan, billingCycle);
           const isCurrentPlan = hasVerifiedAccountPlan && effectivePlanCode === plan.code;
+          const baseCyclePrice =
+            billingCycle === 'monthly'
+              ? plan.priceMonthlyVnd ?? 0
+              : billingCycle === 'quarterly'
+                ? plan.priceQuarterlyVnd ?? 0
+                : plan.priceYearlyVnd ?? 0;
+          const activePromo = resolveDisplayPromotionForPlan({
+            promotions: activePromotions,
+            planCode: plan.code,
+            billingCycle,
+            originalAmountVnd: baseCyclePrice,
+            isRenewalSamePlan: Boolean(isCurrentPlan && subscriptionCtx.expiresAt),
+          });
 
           return (
             <div
@@ -548,16 +578,49 @@ export const PricingView: React.FC<PricingViewProps> = ({
 
                 {/* Khối giá & chu kỳ */}
                 <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3.5 space-y-1">
-                  <div className="flex items-baseline gap-1.5 flex-wrap">
-                    <span className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                      {priceInfo.amountText}
-                    </span>
-                    {plan.code !== 'free' && priceInfo.isConfigured && (
-                      <span className="text-xs font-semibold text-slate-500">
-                        {priceInfo.periodText}
+                  {activePromo ? (
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-semibold text-slate-400 line-through">
+                          {formatVndCompact(activePromo.originalAmountVnd)}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                          -{activePromo.savingsPercent}%
+                        </span>
+                        {activePromo.promotion.code && (
+                          <span className="px-1.5 py-0.5 rounded bg-blue-50 text-primary border border-blue-200 font-mono text-[10px] font-bold">
+                            Mã: {activePromo.promotion.code}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-baseline gap-1.5 flex-wrap">
+                        <span className="text-xl sm:text-2xl font-extrabold text-primary tracking-tight">
+                          {formatVndCompact(activePromo.finalAmountVnd)}
+                        </span>
+                        <span className="text-xs font-semibold text-slate-500">
+                          {priceInfo.periodText}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-emerald-700 font-medium">
+                        {activePromo.promotion.name} · Đến{' '}
+                        {new Date(activePromo.promotion.endsAt).toLocaleDateString('vi-VN')}
+                      </p>
+                      {activePromo.promotion.termsText && (
+                        <p className="text-[10px] text-slate-500">{activePromo.promotion.termsText}</p>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex items-baseline gap-1.5 flex-wrap">
+                      <span className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+                        {priceInfo.amountText}
                       </span>
-                    )}
-                  </div>
+                      {plan.code !== 'free' && priceInfo.isConfigured && (
+                        <span className="text-xs font-semibold text-slate-500">
+                          {priceInfo.periodText}
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <p className="text-xs text-slate-600 font-medium">
                     {plan.code === 'free' ? priceInfo.periodText : priceInfo.durationLabel}
                   </p>

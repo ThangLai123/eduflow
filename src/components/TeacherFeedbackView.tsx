@@ -20,6 +20,11 @@ import {
   type TeacherFeedback,
 } from '../services/teacherFeedbackService';
 import { PolicyCenterModal, type PolicyDocumentId } from './legal/PolicyCenterModal';
+import {
+  fetchDynamicFaqItems,
+  fetchPublicSystemSettings,
+  type PublicSystemSettings,
+} from '../services/promotionAndCmsService';
 
 const HELP_FAQ_ITEMS = [
   {
@@ -58,6 +63,25 @@ export const TeacherFeedbackView: React.FC = () => {
     open: false,
     id: 'terms',
   });
+  const [dynamicFaq, setDynamicFaq] = useState<Array<{ q: string; a: string }>>([]);
+  const [publicSettings, setPublicSettings] = useState<PublicSystemSettings | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([fetchDynamicFaqItems(), fetchPublicSystemSettings()]).then(([rows, cfg]) => {
+      if (!cancelled && rows.length > 0) {
+        setDynamicFaq(rows.map((r) => ({ q: r.question, a: r.answer })));
+      }
+      if (!cancelled && cfg) {
+        setPublicSettings(cfg);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const displayedHelpFaq = dynamicFaq.length > 0 ? dynamicFaq : HELP_FAQ_ITEMS;
 
   const applyPaymentSupportPreset = () => {
     setCategory('other');
@@ -131,6 +155,22 @@ export const TeacherFeedbackView: React.FC = () => {
         </div>
       </div>
 
+      {/* Thông tin liên hệ hỗ trợ đồng bộ từ EduFlow Admin (nếu đã cấu hình) */}
+      {publicSettings && (publicSettings.supportEmail || publicSettings.contactInfo) && (
+        <div className="rounded-lg border border-blue-200/80 bg-blue-50/60 px-3 py-2 text-xs text-blue-950 flex flex-wrap items-center gap-x-4 gap-y-1">
+          {publicSettings.supportEmail && (
+            <span>
+              <strong>Email hỗ trợ:</strong> {publicSettings.supportEmail}
+            </span>
+          )}
+          {publicSettings.contactInfo && (
+            <span>
+              <strong>Liên hệ:</strong> {publicSettings.contactInfo}
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Câu hỏi thường gặp (Compact accordion/cards) */}
       <div className="rounded-[10px] border border-border bg-surface p-3.5 space-y-2.5">
         <div className="flex items-center gap-1.5 text-xs font-bold text-textPrimary">
@@ -138,7 +178,7 @@ export const TeacherFeedbackView: React.FC = () => {
           <span>Câu hỏi thường gặp &amp; Hướng dẫn nhanh</span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-          {HELP_FAQ_ITEMS.map((faq) => (
+          {displayedHelpFaq.map((faq) => (
             <div key={faq.q} className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 space-y-1">
               <p className="text-xs font-bold text-textPrimary flex items-start gap-1.5">
                 <BookOpen className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />

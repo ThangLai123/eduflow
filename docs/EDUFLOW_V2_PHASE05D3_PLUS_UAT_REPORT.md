@@ -2,8 +2,8 @@
 
 - **Ngày thực hiện:** 26/11/2026 (giờ Việt Nam, `Asia/Ho_Chi_Minh`)
 - **Môi trường:** Supabase Production `xjwzlynfkjnzuwuwgvgt` · Website giáo viên `http://localhost:5175` · Admin `http://localhost:5174`
-- **Tài khoản giáo viên kiểm thử:** `minhthang160805@gmail.com` (`Hoàng Minh Thắng`, UUID `28bfc741-c3d1-4067-93e3-db64bd8631e3`)
-- **Tài khoản Quản trị viên thực hiện cấp quyền:** `phamcongbang210205@gmail.com` (UUID `f483c47c-4ef0-40db-93fc-82be97bb9913`, `is_admin = true`)
+- **Tài khoản giáo viên kiểm thử:** `[REDACTED_OWNER_TEACHER_EMAIL]` (`Hoàng Minh Thắng`, UUID `28bfc741-c3d1-4067-93e3-db64bd8631e3`)
+- **Tài khoản Quản trị viên thực hiện cấp quyền:** `[REDACTED_ADMIN_EMAIL]` (UUID `f483c47c-4ef0-40db-93fc-82be97bb9913`, `is_admin = true`)
 - **Nguyên tắc đánh giá:** Chỉ ghi `PASS` khi có bằng chứng thực thi thật; mọi hạng mục chưa chạy trực tiếp với Gemini PLUS đều ghi `NOT TESTED` (chờ chủ dự án nghiệm thu).
 
 ---
@@ -102,8 +102,8 @@
 - **Triển khai Migration 11:** `MIG11_EXIT=0`; xác minh `relrowsecurity = true` và `proacl` đúng chuẩn bảo mật cho cả 8 hàm.
 - **Cấp quyền PLUS tạm thời 48 giờ qua RPC `admin_grant_temporary_plan_override` (`GRANT_EXIT=0`):**
   - **Override ID:** `853fe752-7ed4-47eb-ae74-2b891a7f603b`
-  - **Tài khoản nhận quyền:** `28bfc741-c3d1-4067-93e3-db64bd8631e3` (`minhthang160805@gmail.com`)
-  - **Admin cấp quyền (`granted_by`):** `f483c47c-4ef0-40db-93fc-82be97bb9913` (`phamcongbang210205@gmail.com`)
+  - **Tài khoản nhận quyền:** `28bfc741-c3d1-4067-93e3-db64bd8631e3` (`[REDACTED_OWNER_TEACHER_EMAIL]`)
+  - **Admin cấp quyền (`granted_by`):** `f483c47c-4ef0-40db-93fc-82be97bb9913` (`[REDACTED_ADMIN_EMAIL]`)
   - **Thời điểm bắt đầu (`starts_at`):** `2026-11-26 03:52:57.580054+00` (**10:52:57 ngày 26/11/2026**, giờ Việt Nam)
   - **Thời điểm hết hạn quyền PLUS tạm thời (`expires_at`):** `2026-11-28 03:52:57.580054+00` (**10:52:57 ngày 28/11/2026**, giờ Việt Nam – đúng 48 giờ)
   - **Audit Log ID:** `3519470f-95b8-4dc4-addc-d9b830be3259` (`action = 'admin_adjust'`, `actor_type = 'admin'`, `metadata.override_action = 'grant'`, `metadata.base_subscription_preserved = true`).

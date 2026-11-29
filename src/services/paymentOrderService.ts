@@ -727,6 +727,8 @@ export async function initiatePayosCheckout(
         billingCycle: BillingCycle;
         requestType?: SubscriptionRequestType;
         idempotencyKey?: string;
+        promotionCode?: string | null;
+        promotionId?: string | null;
       },
   customClient?: SupabaseClient | null
 ): Promise<PaymentOrderServiceResult<PaymentOrderRecord>> {
@@ -752,6 +754,12 @@ export async function initiatePayosCheckout(
       billingCycle: params.billingCycle,
       requestType: params.requestType || 'new',
       idempotencyKey: params.idempotencyKey || createClientRequestId(),
+      ...(params.promotionCode?.trim()
+        ? { promotionCode: params.promotionCode.trim().toUpperCase() }
+        : {}),
+      ...(params.promotionId && isValidUuid(params.promotionId)
+        ? { promotionId: params.promotionId }
+        : {}),
     };
   }
 

@@ -32,6 +32,10 @@ import {
 import { createClientRequestId } from '../../services/lessonPlanService';
 import { PayosQrCheckoutPanel } from './PayosQrCheckoutPanel';
 import { PaymentResultView } from './PaymentResultView';
+import {
+  previewPromotionServer,
+  type ServerPromoPreviewResult,
+} from '../../services/promotionAndCmsService';
 import type { NavTab } from '../../types';
 
 interface SubscriptionCheckoutViewProps {
@@ -71,6 +75,10 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [createdOrder, setCreatedOrder] = useState<PaymentOrderRecord | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() => createClientRequestId());
+  const [promoCodeInput, setPromoCodeInput] = useState('');
+  const [promoChecking, setPromoChecking] = useState(false);
+  const [promoPreview, setPromoPreview] = useState<ServerPromoPreviewResult | null>(null);
+  const [promoFeedback, setPromoFeedback] = useState<string | null>(null);
 
   const resolvedAmountVnd = useMemo(() => {
     if (billingCycle === 'monthly') return plan.priceMonthlyVnd ?? 0;
@@ -105,7 +113,40 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
     setIdempotencyKey(createClientRequestId());
     setErrorMessage(null);
     setCreatedOrder(null);
+    setPromoPreview(null);
+    setPromoFeedback(null);
   };
+
+  const handleApplyPromoCode = async () => {
+    if (plan.code !== 'basic' && plan.code !== 'plus') return;
+    setPromoChecking(true);
+    setPromoFeedback(null);
+    const res = await previewPromotionServer({
+      planCode: plan.code,
+      billingCycle,
+      promotionCode: promoCodeInput.trim() || null,
+      fallbackOriginalAmountVnd: resolvedAmountVnd,
+    });
+    setPromoChecking(false);
+    if (!res.ok) {
+      setPromoPreview(null);
+      setPromoFeedback(res.message || 'Mã ưu đãi không hợp lệ.');
+      return;
+    }
+    if (!res.applied) {
+      setPromoPreview(null);
+      setPromoFeedback('Chưa có chương trình ưu đãi phù hợp cho chu kỳ này.');
+      return;
+    }
+    setPromoPreview(res);
+    setIdempotencyKey(createClientRequestId());
+    setPromoFeedback(`Đã áp dụng ưu đãi "${res.promotionName}" (-${formatVndAmount(res.discountAmountVnd)}).`);
+  };
+
+  const effectiveFinalAmountVnd =
+    promoPreview && promoPreview.ok && promoPreview.applied
+      ? promoPreview.finalAmountVnd
+      : resolvedAmountVnd;
 
   const handleConfirmOrder = async () => {
     setErrorMessage(null);
@@ -135,6 +176,8 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
       billingCycle,
       requestType,
       idempotencyKey,
+      promotionCode: promoPreview?.applied ? promoPreview.promotionCode : promoCodeInput.trim() || null,
+      promotionId: promoPreview?.applied ? promoPreview.promotionId : null,
     });
     setSubmitting(false);
 
@@ -306,10 +349,53 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
                   Thanh toán theo từng chu kỳ (không tự trừ tiền)
                 </span>
               </div>
+              {/* Ô nhập mã ưu đãi (kiểm tra & tính giá từ máy chủ) */}
+              <div className="pt-1 space-y-1.5">
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={promoCodeInput}
+                    onChange={(e) => setPromoCodeInput(e.target.value.toUpperCase())}
+                    placeholder="Nhập mã ưu đãi (nếu có)"
+                    className="flex-1 h-8 rounded-lg border border-indigo-200 bg-white px-2.5 text-xs font-mono uppercase focus:border-indigo-500 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={promoChecking}
+                    onClick={() => void handleApplyPromoCode()}
+                    className="h-8 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  >
+                    {promoChecking ? 'Kiểm tra...' : 'Áp dụng'}
+                  </button>
+                </div>
+                {promoFeedback && (
+                  <p
+                    className={`text-[11px] font-medium ${
+                      promoPreview?.applied ? 'text-emerald-700' : 'text-rose-700'
+                    }`}
+                  >
+                    {promoFeedback}
+                  </p>
+                )}
+              </div>
+
+              {promoPreview?.applied && promoPreview.discountAmountVnd > 0 && (
+                <div className="space-y-1 text-xs border-t border-indigo-200/70 pt-2">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-600">Giá gốc</span>
+                    <span className="text-slate-500 line-through">{formatVndAmount(promoPreview.originalAmountVnd)}</span>
+                  </div>
+                  <div className="flex justify-between gap-2 text-emerald-700 font-semibold">
+                    <span>Giảm ưu đãi</span>
+                    <span>-{formatVndAmount(promoPreview.discountAmountVnd)}</span>
+                  </div>
+                </div>
+              )}
+
               <div className="border-t border-indigo-200 pt-2.5 flex items-baseline justify-between gap-2">
                 <span className="text-xs font-bold text-slate-700">Tổng thanh toán</span>
                 <span className="text-lg font-extrabold text-indigo-700">
-                  {formatVndAmount(resolvedAmountVnd)}
+                  {formatVndAmount(effectiveFinalAmountVnd)}
                 </span>
               </div>
             </div>

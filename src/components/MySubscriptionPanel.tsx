@@ -21,6 +21,10 @@ import {
   type SubscriptionHistoryRow,
 } from '../services/subscriptionService';
 import { PaymentOrderHistory } from './subscription/PaymentOrderHistory';
+import {
+  fetchPublicActivePromotions,
+  type PublicPromotionItem,
+} from '../services/promotionAndCmsService';
 
 interface MySubscriptionPanelProps {
   onViewPricing?: () => void;
@@ -162,6 +166,17 @@ export const MySubscriptionPanel: React.FC<MySubscriptionPanelProps> = ({
 
   const [historyRows, setHistoryRows] = useState<SubscriptionHistoryRow[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [eligiblePromos, setEligiblePromos] = useState<PublicPromotionItem[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchPublicActivePromotions().then((rows) => {
+      if (!cancelled) setEligiblePromos(rows);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loadHistory = useCallback(async () => {
     setHistoryLoading(true);
@@ -274,6 +289,26 @@ export const MySubscriptionPanel: React.FC<MySubscriptionPanelProps> = ({
               className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-white border border-current/25 font-bold text-xs shrink-0 hover:opacity-90 cursor-pointer"
             >
               Gia hạn ngay
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Thông báo ưu đãi hợp lệ nếu có chương trình đang mở */}
+      {isReady && eligiblePromos.length > 0 && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/75 px-3.5 py-2.5 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <strong>Ưu đãi đang mở:</strong> {eligiblePromos[0].name}
+            {eligiblePromos[0].code ? ` (Mã: ${eligiblePromos[0].code})` : ''} · Đến{' '}
+            {new Date(eligiblePromos[0].endsAt).toLocaleDateString('vi-VN')}
+          </span>
+          {onViewPricing && (
+            <button
+              type="button"
+              onClick={onViewPricing}
+              className="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 font-bold text-xs hover:bg-emerald-50 cursor-pointer"
+            >
+              Xem ưu đãi
             </button>
           )}
         </div>

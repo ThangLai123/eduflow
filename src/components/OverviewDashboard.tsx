@@ -28,6 +28,10 @@ import {
   dismissAlertId,
   getDismissedAlertIds,
 } from '../utils/inAppNotifications';
+import {
+  fetchMyActiveAnnouncements,
+  type ActiveSystemAnnouncement,
+} from '../services/promotionAndCmsService';
 
 const ONBOARDING_SKIP_PREFIX = 'eduflow_v2_onboarding_skip_';
 
@@ -90,6 +94,17 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
   });
   const [dismissedAlerts, setDismissedAlerts] = useState<string[]>([]);
   const [onboardingSkipped, setOnboardingSkipped] = useState<boolean>(false);
+  const [systemAnnouncements, setSystemAnnouncements] = useState<ActiveSystemAnnouncement[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchMyActiveAnnouncements().then((rows) => {
+      if (!cancelled) setSystemAnnouncements(rows);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, planCode]);
 
   useEffect(() => {
     setDismissedAlerts(getDismissedAlertIds(user?.id));
@@ -148,8 +163,19 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
       repliedFeedbackCount: repliedFeedbackMeta.count,
       latestReplyTimestamp: repliedFeedbackMeta.latestAt,
     });
-    return raw.filter((a) => !dismissedAlerts.includes(a.id));
+    const fromAdmin = systemAnnouncements.map((ann) => ({
+      id: `sys-ann-${ann.id}`,
+      severity: (ann.announcementType === 'maintenance' || ann.announcementType === 'important'
+        ? 'warning'
+        : 'info') as 'warning' | 'info' | 'danger',
+      title: ann.title,
+      message: ann.content,
+      actionLabel: ann.ctaLabel || undefined,
+      actionTab: (ann.ctaTab as NavTab) || undefined,
+    }));
+    return [...fromAdmin, ...raw].filter((a) => !dismissedAlerts.includes(a.id));
   }, [
+    systemAnnouncements,
     planCode,
     basePlanCode,
     expiresAt,

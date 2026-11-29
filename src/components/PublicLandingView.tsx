@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   Edit3, 
   BarChart2, 
@@ -15,6 +15,7 @@ import {
 import { AuthModal } from './AuthModal';
 import { PricingView } from './PricingView';
 import { PolicyCenterModal, type PolicyDocumentId } from './legal/PolicyCenterModal';
+import { fetchDynamicFaqItems } from '../services/promotionAndCmsService';
 
 const LANDING_FAQ_ITEMS = [
   {
@@ -62,10 +63,25 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
   const [internalAuthOpen, setInternalAuthOpen] = useState(false);
   const [internalAuthMode, setInternalAuthMode] = useState<'login' | 'register'>(initialAuthMode);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [dynamicLandingFaq, setDynamicLandingFaq] = useState<Array<{ q: string; a: string }>>([]);
   const [policyModal, setPolicyModal] = useState<{ open: boolean; id: PolicyDocumentId }>({
     open: false,
     id: 'terms',
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchDynamicFaqItems({ landingOnly: true }).then((rows) => {
+      if (!cancelled && rows.length > 0) {
+        setDynamicLandingFaq(rows.map((r) => ({ q: r.question, a: r.answer })));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const displayedLandingFaq = dynamicLandingFaq.length > 0 ? dynamicLandingFaq : LANDING_FAQ_ITEMS;
 
   const scrollToPricing = () => {
     const el = document.getElementById('pricing');
@@ -363,7 +379,7 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
           </div>
 
           <div className="space-y-2">
-            {LANDING_FAQ_ITEMS.map((item, idx) => {
+            {displayedLandingFaq.map((item, idx) => {
               const isOpen = openFaqIdx === idx;
               return (
                 <div

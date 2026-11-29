@@ -1216,10 +1216,18 @@ REVOKE ALL ON TABLE public.faq_items FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON TABLE public.faq_items TO anon, authenticated;
 
 DROP POLICY IF EXISTS "v2_faq_items_public_select" ON public.faq_items;
-CREATE POLICY "v2_faq_items_public_select"
+DROP POLICY IF EXISTS "v2_faq_items_anon_select" ON public.faq_items;
+CREATE POLICY "v2_faq_items_anon_select"
   ON public.faq_items
   FOR SELECT
-  TO anon, authenticated
+  TO anon
+  USING (is_visible = true);
+
+DROP POLICY IF EXISTS "v2_faq_items_auth_select" ON public.faq_items;
+CREATE POLICY "v2_faq_items_auth_select"
+  ON public.faq_items
+  FOR SELECT
+  TO authenticated
   USING (is_visible = true OR public.is_admin());
 
 -- ==============================================================================
