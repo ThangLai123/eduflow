@@ -21,7 +21,6 @@ import {
   Clipboard,
   Monitor
 } from 'lucide-react';
-import { createWorker } from 'tesseract.js';
 import type {
   StudentGradeRow,
   ImagePreviewRow,
@@ -153,6 +152,7 @@ export const ImageGradingPanel: React.FC<ImageGradingPanelProps> = ({
   const getOrCreateWorker = async (onProgress?: (msg: string, pct: number) => void) => {
     if (workerRef.current) return workerRef.current;
 
+    const { createWorker } = await import('tesseract.js');
     const worker = await createWorker('vie', 1, {
       logger: (m) => {
         if (m.status === 'loading language traineddata') {

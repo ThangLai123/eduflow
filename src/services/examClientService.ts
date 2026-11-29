@@ -1,56 +1,27 @@
 import type { GenerateExamRequest, GeneratedExam, ExamQuestion } from '../types';
 
 /**
- * Gọi API backend để sinh đề thi bằng AI
+ * [DEPRECATED – EDUFLOW V2 SECURITY HARDENING]
+ * Endpoint V1 `/api/generate-exam` và `/api/regenerate-question` đã bị ngừng hoạt động
+ * hoàn toàn (HTTP 410) nhằm chống vượt kiểm soát gói PLUS và hạn mức AI.
+ * Mọi yêu cầu sinh đề / đổi câu bằng AI bắt buộc đi qua Supabase Edge Function
+ * `ai-teaching-assistant` với JWT xác thực, kiểm tra quyền `assessment.generate` và hạn mức DB.
  */
-export async function requestGenerateExam(req: GenerateExamRequest): Promise<GeneratedExam> {
-  const response = await fetch('/api/generate-exam', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(req),
-  });
-
-  const data = await response.json();
-
-  if (!response.ok || !data.success) {
-    if (data.error === 'MISSING_API_KEY') {
-      throw new Error(
-        'CHƯA CẤU HÌNH API KEY: Vui lòng thêm GEMINI_API_KEY=your_key vào file .env.local trên máy chủ để kích hoạt tính năng tạo đề AI thực tế.'
-      );
-    }
-    throw new Error(data.message || data.error || 'Lỗi không xác định khi tạo đề bằng AI.');
-  }
-
-  return data.exam;
+export async function requestGenerateExam(_req: GenerateExamRequest): Promise<GeneratedExam> {
+  throw new Error(
+    'V1_AI_API_DEPRECATED: API tạo đề V1 đã ngừng hỗ trợ. Vui lòng sử dụng Trình tạo bài kiểm tra thông minh EduFlow V2.'
+  );
 }
 
 /**
- * Yêu cầu AI tạo lại một câu hỏi cụ thể
+ * [DEPRECATED – EDUFLOW V2 SECURITY HARDENING]
  */
 export async function requestRegenerateQuestion(
-  question: ExamQuestion,
-  lessonTitle: string,
-  contentSnippet: string
+  _question: ExamQuestion,
+  _lessonTitle: string,
+  _contentSnippet: string
 ): Promise<ExamQuestion> {
-  const response = await fetch('/api/regenerate-question', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      question,
-      lessonTitle,
-      contentSnippet,
-    }),
-  });
-
-  const data = await response.json();
-
-  if (!response.ok || !data.success) {
-    throw new Error(data.message || 'Không thể tạo lại câu hỏi.');
-  }
-
-  return data.question;
+  throw new Error(
+    'V1_AI_API_DEPRECATED: API tạo lại câu hỏi V1 đã ngừng hỗ trợ. Vui lòng sử dụng Trình tạo bài kiểm tra thông minh EduFlow V2.'
+  );
 }

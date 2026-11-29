@@ -81,7 +81,7 @@ export const EduFlowModal: React.FC<EduFlowModalProps> = ({
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 md:p-6 bg-slate-900/30 backdrop-blur-[2px] animate-in fade-in duration-150"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-900/30 backdrop-blur-[2px] animate-in fade-in duration-150"
       onClick={handleBackdropClick}
       role="dialog"
       aria-modal="true"
@@ -90,18 +90,18 @@ export const EduFlowModal: React.FC<EduFlowModalProps> = ({
       <div
         ref={modalBoxRef}
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${maxWidth} max-h-[90dvh] flex flex-col rounded-2xl border border-slate-200/80 bg-white shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150`}
+        className={`w-full ${maxWidth} max-h-[90dvh] flex flex-col rounded-xl border border-slate-200/90 bg-white shadow-xl overflow-hidden animate-in zoom-in-95 duration-150`}
       >
         {/* Header cố định */}
-        <div className="flex items-start justify-between border-b border-slate-100 px-4 sm:px-5 py-3.5 sm:py-4 shrink-0 bg-white">
-          <div className="flex items-center gap-2.5 min-w-0 pr-2">
+        <div className="flex items-start justify-between border-b border-slate-100 px-4 py-3 shrink-0 bg-white">
+          <div className="flex items-center gap-2 min-w-0 pr-2">
             {icon && <div className="shrink-0">{icon}</div>}
             <div className="min-w-0">
-              <h3 id="eduflow-modal-title" className="text-sm sm:text-base font-bold text-textPrimary leading-snug truncate">
+              <h3 id="eduflow-modal-title" className="text-[15px] font-bold text-textPrimary leading-snug truncate">
                 {title}
               </h3>
               {subtitle && (
-                <div className="text-xs text-textSecondary mt-0.5 leading-relaxed truncate">
+                <div className="text-xs text-textSecondary mt-0.5 leading-snug truncate">
                   {subtitle}
                 </div>
               )}
@@ -112,7 +112,7 @@ export const EduFlowModal: React.FC<EduFlowModalProps> = ({
               type="button"
               disabled={disabled}
               onClick={onClose}
-              className="p-1.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-textSecondary hover:text-textPrimary hover:bg-slate-100 transition shrink-0 active:scale-95 disabled:opacity-50 cursor-pointer"
+              className="p-1.5 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-8 sm:w-8 flex items-center justify-center rounded-lg text-textSecondary hover:text-textPrimary hover:bg-slate-100 transition shrink-0 active:scale-95 disabled:opacity-50 cursor-pointer"
               aria-label="Đóng"
             >
               <X className="h-4 w-4" />

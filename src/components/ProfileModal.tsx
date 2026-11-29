@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, User, Building, BookOpen, Mail, LogOut, CheckCircle2, AlertCircle, Shield, GraduationCap } from 'lucide-react';
+import { X, User, Building, BookOpen, Mail, LogOut, CheckCircle2, AlertCircle, Shield, GraduationCap, KeyRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { EducationLevel } from '../types';
 import { EDUCATION_LEVEL_OPTIONS, getEducationLevelShortLabel } from '../utils/educationLevelHelper';
@@ -11,12 +11,16 @@ interface ProfileModalProps {
 }
 
 export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) => {
-  const { user, profile, updateProfile, signOut } = useAuth();
+  const { user, profile, updateProfile, changePassword, signOut } = useAuth();
 
   const [fullName, setFullName] = useState(profile?.full_name || '');
   const [schoolName, setSchoolName] = useState(profile?.school_name || '');
   const [subject, setSubject] = useState(profile?.subject || '');
   const [educationLevel, setEducationLevel] = useState<EducationLevel | ''>(profile?.education_level || '');
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [changingPwd, setChangingPwd] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -65,6 +69,30 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
       setTimeout(() => setSuccessMessage(null), 2500);
     } else {
       setErrorMessage(res.error || 'Cập nhật thất bại.');
+    }
+  };
+
+  const handleChangePassword = async () => {
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    if (newPassword.length < 6) {
+      setErrorMessage('Mật khẩu mới cần có tối thiểu 6 ký tự.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setErrorMessage('Xác nhận mật khẩu mới không trùng khớp.');
+      return;
+    }
+    setChangingPwd(true);
+    const res = await changePassword(newPassword);
+    setChangingPwd(false);
+    if (res.success) {
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setShowChangePassword(false);
+      setSuccessMessage('Đã đổi mật khẩu tài khoản thành công.');
+    } else {
+      setErrorMessage(res.error || 'Không thể đổi mật khẩu lúc này.');
     }
   };
 
@@ -252,6 +280,51 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
             <div className="p-2.5 rounded-lg border border-emerald-200 bg-emerald-50/70 text-[11px] text-emerald-800 flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
               <span>Giáo viên Tiểu học có quyền xem toàn bộ các môn học Lớp 1–5 (không giới hạn môn).</span>
+            </div>
+          )}
+
+          {/* Đổi mật khẩu gọn trong hồ sơ */}
+          {user.id !== 'demo-teacher-001' && (
+            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 space-y-2">
+              <button
+                type="button"
+                onClick={() => setShowChangePassword((prev) => !prev)}
+                className="w-full flex items-center justify-between text-xs font-semibold text-textPrimary cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <KeyRound className="h-3.5 w-3.5 text-primary" />
+                  <span>Đổi mật khẩu đăng nhập</span>
+                </span>
+                <span className="text-[11px] text-primary">
+                  {showChangePassword ? 'Thu gọn' : 'Mở'}
+                </span>
+              </button>
+              {showChangePassword && (
+                <div className="space-y-2 pt-1">
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Mật khẩu mới (tối thiểu 6 ký tự)"
+                    className="w-full h-8 rounded-lg border border-border bg-white px-2.5 text-xs"
+                  />
+                  <input
+                    type="password"
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    placeholder="Nhập lại mật khẩu mới"
+                    className="w-full h-8 rounded-lg border border-border bg-white px-2.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={changingPwd}
+                    onClick={() => void handleChangePassword()}
+                    className="h-8 px-3 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  >
+                    {changingPwd ? 'Đang cập nhật...' : 'Xác nhận đổi mật khẩu'}
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

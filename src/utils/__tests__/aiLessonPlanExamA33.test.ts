@@ -413,7 +413,7 @@ describe('EduFlow A3.3 - Quy trình Tạo Đề & AI Đề Xuất Câu Hỏi D�
   // PHẦN 4: XUẤT BẢN FILE WORD VÀ MA TRẬN ĐẶC TẢ
   // =========================================================================
   describe('Xuất bản đề thi chuẩn Microsoft Word (.doc/.docx) (Section VI Bước 8)', () => {
-    it('Tạo tệp Word chứa đầy đủ Tiêu đề, Mã đề, Đề bài 4 dạng, Đáp án và Ma trận đặc tả', () => {
+    it('Tạo tệp Word chứa đầy đủ Tiêu đề, Mã đề, Đề bài 4 dạng, Đáp án và Ma trận đặc tả', async () => {
       // Mock URL.createObjectURL và click anchor
       const createObjectURLMock = vi.fn().mockReturnValue('blob:test-url');
       const revokeObjectURLMock = vi.fn();
@@ -497,8 +497,8 @@ describe('EduFlow A3.3 - Quy trình Tạo Đề & AI Đề Xuất Câu Hỏi D�
         updatedAt: new Date().toISOString()
       };
 
-      // Thực thi xuất Word
-      expect(() => exportExamToWord(testExam)).not.toThrow();
+      // Thực thi xuất Word (.docx OOXML thật)
+      await expect(exportExamToWord(testExam)).resolves.toBeTruthy();
       expect(createObjectURLMock).toHaveBeenCalled();
     });
   });

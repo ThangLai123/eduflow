@@ -1,33 +1,233 @@
-import { useState, useEffect } from 'react';
+import { Suspense, lazy, useState, useEffect, useCallback, useMemo } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { SubscriptionProvider } from './context/SubscriptionContext';
+import { useEntitlements } from './hooks/useEntitlements';
 import { AppSidebar } from './components/layout/AppSidebar';
 import { AppTopbar } from './components/layout/AppTopbar';
-import { OverviewDashboard } from './components/OverviewDashboard';
-import { ExamGradingView } from './components/ExamGradingView';
-import { AnalyticsView } from './components/AnalyticsView';
-import { SettingsView } from './components/scaffolds/SettingsView';
 import { PublicLandingView } from './components/PublicLandingView';
 import { AuthModal } from './components/AuthModal';
-import { ProfileModal } from './components/ProfileModal';
-import { CompleteProfileModal } from './components/CompleteProfileModal';
-import { TeacherFeedbackView } from './components/TeacherFeedbackView';
-import { ClassAndGradingUnifiedView } from './components/ClassAndGradingUnifiedView';
+import { PricingView } from './components/PricingView';
+import type { IncomingLectureSourceSelection } from './components/lecture/LectureAssistantView';
+import type { PendingQuickQuestionSource } from './components/quick-questions/QuickQuestionsView';
+import type { IncomingAssessmentSourceSelection } from './components/exam-creator/SmartAssessmentView';
+import {
+  readPaymentOrderIdFromUrl,
+  readPendingCheckoutSelection,
+  readPendingReturnOrderId,
+  savePendingReturnOrderId,
+} from './services/paymentOrderService';
 import type { NavTab, StudentGradeRow, MetaInfo, ExamModuleSection, ClassItem } from './types';
+import type { QuickQuestionSourceReference } from './types/quickQuestions';
+import type { TeacherLessonMaterial } from './types/weeklyLessonPlan';
+
+// Phase 06B: Lazy loading các phân hệ & modal lớn để tối ưu initial bundle.
+// Các tab đã mở vẫn được giữ mounted (mountedTabs) nhằm bảo toàn 100% bản nháp chưa lưu khi chuyển tab.
+const OverviewDashboard = lazy(() =>
+  import('./components/OverviewDashboard').then((m) => ({ default: m.OverviewDashboard }))
+);
+const ClassAndGradingUnifiedView = lazy(() =>
+  import('./components/ClassAndGradingUnifiedView').then((m) => ({
+    default: m.ClassAndGradingUnifiedView,
+  }))
+);
+const AnalyticsView = lazy(() =>
+  import('./components/AnalyticsView').then((m) => ({ default: m.AnalyticsView }))
+);
+const ExamGradingView = lazy(() =>
+  import('./components/ExamGradingView').then((m) => ({ default: m.ExamGradingView }))
+);
+const LessonPlanCreatorView = lazy(() =>
+  import('./components/lesson-plan/LessonPlanCreatorView').then((m) => ({
+    default: m.LessonPlanCreatorView,
+  }))
+);
+const LectureAssistantView = lazy(() =>
+  import('./components/lecture/LectureAssistantView').then((m) => ({
+    default: m.LectureAssistantView,
+  }))
+);
+const QuickQuestionsView = lazy(() =>
+  import('./components/quick-questions/QuickQuestionsView').then((m) => ({
+    default: m.QuickQuestionsView,
+  }))
+);
+const TeacherFeedbackView = lazy(() =>
+  import('./components/TeacherFeedbackView').then((m) => ({ default: m.TeacherFeedbackView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/scaffolds/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const ProfileModal = lazy(() =>
+  import('./components/ProfileModal').then((m) => ({ default: m.ProfileModal }))
+);
+const CompleteProfileModal = lazy(() =>
+  import('./components/CompleteProfileModal').then((m) => ({ default: m.CompleteProfileModal }))
+);
+
+function ModuleLoadingFallback() {
+  return (
+    <div className="flex items-center justify-center py-12">
+      <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-lg bg-surface border border-slate-200 text-xs font-medium text-textSecondary shadow-2xs">
+        <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+        <span>Đang tải phân hệ...</span>
+      </div>
+    </div>
+  );
+}
+
+type MountedTabGroup =
+  | 'overview'
+  | 'grading'
+  | 'analytics'
+  | 'exam'
+  | 'lesson_plans'
+  | 'lecture_assistant'
+  | 'quick_questions'
+  | 'settings';
+
+function resolveTabGroup(tab: NavTab): MountedTabGroup | null {
+  if (tab === 'overview' || tab === 'home') return 'overview';
+  if (tab === 'grading' || tab === 'classes_students') return 'grading';
+  if (tab === 'analytics') return 'analytics';
+  if (
+    tab === 'exam_grading' ||
+    tab === 'exam_practice' ||
+    tab === 'ai_exam_creator' ||
+    tab === 'question_bank' ||
+    tab === 'saved_exams'
+  ) {
+    return 'exam';
+  }
+  if (tab === 'lesson_plans') return 'lesson_plans';
+  if (tab === 'lecture_assistant') return 'lecture_assistant';
+  if (tab === 'quick_questions') return 'quick_questions';
+  if (tab === 'settings') return 'settings';
+  return null;
+}
 
 function MainLayout() {
   const { user, profile, loading } = useAuth();
+  const { isReady: entitlementsReady, hasFeature } = useEntitlements();
   const [currentTab, setCurrentTab] = useState<NavTab>('overview');
+  const [mountedGroups, setMountedGroups] = useState<Record<MountedTabGroup, boolean>>({
+    overview: true,
+    grading: false,
+    analytics: false,
+    exam: false,
+    lesson_plans: false,
+    lecture_assistant: false,
+    quick_questions: false,
+    settings: false,
+  });
   const [examSection, setExamSection] = useState<ExamModuleSection>('create_exam');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [isProfileOpen, setIsProfileOpen] = useState(false);
 
+  // Tự động đánh dấu nhóm tab đã truy cập để lazy-load lần đầu rồi giữ nguyên state khi chuyển qua lại
+  useEffect(() => {
+    const group = resolveTabGroup(currentTab);
+    if (!group) return;
+    setMountedGroups((prev) => (prev[group] ? prev : { ...prev, [group]: true }));
+  }, [currentTab]);
+
+  // Reset các tab nặng đã mount khi đăng xuất hoặc đổi tài khoản để tránh rò rỉ bộ nhớ / state cũ
+  useEffect(() => {
+    setMountedGroups({
+      overview: true,
+      grading: false,
+      analytics: false,
+      exam: false,
+      lesson_plans: false,
+      lecture_assistant: false,
+      quick_questions: false,
+      settings: false,
+    });
+  }, [user?.id]);
+
   // Trạng thái truyền dữ liệu lớp và bài thi khi giáo viên muốn chấm bài
   const [selectedGradingClassId, setSelectedGradingClassId] = useState<string | undefined>();
   const [selectedGradingExamTitle, setSelectedGradingExamTitle] = useState<string | undefined>();
 
-  const handleSelectTab = (tab: NavTab) => {
+  // Kết nối hai chiều Giáo án (BASIC) <-> Trợ lý thuyết giảng AI (PLUS) không tự gọi AI
+  const [incomingLectureSource, setIncomingLectureSource] =
+    useState<IncomingLectureSourceSelection | null>(null);
+  const [externalLessonPlanOpen, setExternalLessonPlanOpen] = useState<{
+    materialId: string;
+    nonce: number;
+  } | null>(null);
+  const [pendingQuickQuestionSource, setPendingQuickQuestionSource] =
+    useState<PendingQuickQuestionSource | null>(null);
+  const [incomingAssessmentSource, setIncomingAssessmentSource] =
+    useState<IncomingAssessmentSourceSelection | null>(null);
+
+  // Bảo toàn UUID `payment_order` khi quay về từ payOS kể cả khi cần đăng nhập lại hoặc reload
+  useEffect(() => {
+    const urlOrderId = readPaymentOrderIdFromUrl();
+    if (urlOrderId) {
+      savePendingReturnOrderId(urlOrderId);
+    }
+    if (!user) return;
+    const saved = readPendingCheckoutSelection();
+    const pendingReturnId = urlOrderId || readPendingReturnOrderId();
+    if (saved || pendingReturnId) {
+      setCurrentTab('pricing');
+    }
+  }, [user]);
+
+  const handlePrepareLectureFromSource = (
+    material: TeacherLessonMaterial,
+    periodId?: string | null
+  ) => {
+    setIncomingLectureSource({
+      material,
+      periodId: periodId ?? null,
+      nonce: Date.now(),
+    });
+    setCurrentTab('lecture_assistant');
+  };
+
+  const handlePrepareQuickQuestionsFromSource = (
+    source: Omit<PendingQuickQuestionSource, 'nonce'>
+  ) => {
+    setPendingQuickQuestionSource({
+      ...source,
+      nonce: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    });
+    setCurrentTab('quick_questions');
+  };
+
+  const handlePrepareAssessmentFromSource = (
+    source: Omit<IncomingAssessmentSourceSelection, 'nonce'>
+  ) => {
+    setIncomingAssessmentSource({
+      ...source,
+      nonce: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    });
+    setCurrentTab('ai_exam_creator');
+  };
+
+  const handleOpenSourceFromQuickQuestions = (ref: QuickQuestionSourceReference) => {
+    if (ref.sourceMode === 'from_lesson_plan' && ref.lessonPlanId) {
+      handleOpenSourceLessonPlan(ref.lessonPlanId);
+      return;
+    }
+    if (ref.sourceMode === 'from_weekly_plan' && ref.weeklyPlanId) {
+      handleOpenSourceLessonPlan(ref.weeklyPlanId);
+      return;
+    }
+    if (ref.sourceMode === 'from_lecture' && ref.lectureId) {
+      setCurrentTab('lecture_assistant');
+    }
+  };
+
+  const handleOpenSourceLessonPlan = (materialId: string) => {
+    setExternalLessonPlanOpen({ materialId, nonce: Date.now() });
+    setCurrentTab('lesson_plans');
+  };
+
+  const handleSelectTab = useCallback((tab: NavTab) => {
     if (tab === 'question_bank') {
       setExamSection('question_bank');
       setCurrentTab('exam_grading');
@@ -37,7 +237,7 @@ function MainLayout() {
     } else {
       setCurrentTab(tab);
     }
-  };
+  }, []);
 
   // Xử lý khi chọn lớp để chuyển sang chấm bài
   const handleSelectClassForGrading = (cls: ClassItem) => {
@@ -104,6 +304,20 @@ function MainLayout() {
     };
   }, [gradingRows]);
 
+  const sidebarLockedTabs: Partial<Record<NavTab, string>> = useMemo(
+    () =>
+      entitlementsReady
+        ? {
+            ...(!hasFeature('lesson_plan.create_period') && !hasFeature('lesson_plan.create_weekly')
+              ? { lesson_plans: 'BASIC' }
+              : {}),
+            ...(!hasFeature('lecture.generate') ? { lecture_assistant: 'PLUS' } : {}),
+            ...(!hasFeature('quick_questions.generate') ? { quick_questions: 'PLUS' } : {}),
+          }
+        : {},
+    [entitlementsReady, hasFeature]
+  );
+
   // Khi đang kiểm tra phiên làm việc ban đầu
   if (loading) {
     return (
@@ -130,11 +344,15 @@ function MainLayout() {
             setIsAuthOpen(true);
           }}
         />
-        <AuthModal
-          isOpen={isAuthOpen}
-          initialMode={authMode}
-          onClose={() => setIsAuthOpen(false)}
-        />
+        {isAuthOpen && (
+          <Suspense fallback={null}>
+            <AuthModal
+              isOpen={isAuthOpen}
+              initialMode={authMode}
+              onClose={() => setIsAuthOpen(false)}
+            />
+          </Suspense>
+        )}
       </>
     );
   }
@@ -151,6 +369,7 @@ function MainLayout() {
         }}
         isOpenMobile={isMobileMenuOpen}
         onCloseMobile={() => setIsMobileMenuOpen(false)}
+        lockedTabs={sidebarLockedTabs}
       />
 
       {/* 2. Cột nội dung chính bên phải */}
@@ -164,95 +383,206 @@ function MainLayout() {
           onOpenProfile={() => setIsProfileOpen(true)}
         />
 
-        {/* Viewport nội dung trung tâm: Giữ nguyên state khi chuyển đổi module */}
-        <main className="flex-1 overflow-y-auto p-2 sm:p-4 md:p-6 no-scrollbar pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]">
+        {/* Viewport nội dung trung tâm: Lazy-load lần đầu & giữ nguyên state khi chuyển đổi module */}
+        <main className="flex-1 overflow-y-auto p-2.5 sm:p-3.5 md:p-4 no-scrollbar pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]">
           {/* Phân hệ 0: Tổng quan Hệ thống (Dashboard) */}
           <div className={currentTab === 'overview' || currentTab === 'home' ? 'block' : 'hidden'}>
-            <OverviewDashboard
-              onSelectTab={handleSelectTab}
-              onOpenAuth={() => setIsAuthOpen(true)}
-            />
+            {mountedGroups.overview && (
+              <Suspense fallback={<ModuleLoadingFallback />}>
+                <OverviewDashboard
+                  onSelectTab={handleSelectTab}
+                  onOpenAuth={() => setIsAuthOpen(true)}
+                />
+              </Suspense>
+            )}
           </div>
 
           {/* ========================================================= */}
           {/* PHÂN HỆ 1: NHẬP ĐIỂM NHANH & QUẢN LÝ LỚP HỌC             */}
           {/* ========================================================= */}
           <div className={currentTab === 'grading' || currentTab === 'classes_students' ? 'block' : 'hidden'}>
-            <ClassAndGradingUnifiedView
-              rows={gradingRows}
-              setRows={setGradingRows}
-              meta={gradingMeta}
-              setMeta={setGradingMeta}
-              selectedClassId={selectedGradingClassId}
-              selectedExamTitle={selectedGradingExamTitle}
-              onNavigate={handleSelectTab}
-              onSelectClassForGrading={handleSelectClassForGrading}
-              initialActiveSubTab={currentTab === 'classes_students' ? 'classes' : 'grading'}
-            />
+            {mountedGroups.grading && (
+              <Suspense fallback={<ModuleLoadingFallback />}>
+                <ClassAndGradingUnifiedView
+                  rows={gradingRows}
+                  setRows={setGradingRows}
+                  meta={gradingMeta}
+                  setMeta={setGradingMeta}
+                  selectedClassId={selectedGradingClassId}
+                  selectedExamTitle={selectedGradingExamTitle}
+                  onNavigate={handleSelectTab}
+                  onSelectClassForGrading={handleSelectClassForGrading}
+                  initialActiveSubTab={currentTab === 'classes_students' ? 'classes' : 'grading'}
+                />
+              </Suspense>
+            )}
           </div>
 
           {/* ========================================================= */}
           {/* PHÂN HỆ 2: TỔNG HỢP & PHÂN TÍCH                          */}
           {/* ========================================================= */}
           <div className={currentTab === 'analytics' ? 'block' : 'hidden'}>
-            <AnalyticsView />
+            {mountedGroups.analytics && (
+              <Suspense fallback={<ModuleLoadingFallback />}>
+                <AnalyticsView />
+              </Suspense>
+            )}
           </div>
 
           {/* ========================================================= */}
           {/* PHÂN HỆ 3: RA ĐỀ & NGÂN HÀNG ĐỀ THI                      */}
           {/* ========================================================= */}
           <div className={currentTab === 'exam_grading' || currentTab === 'exam_practice' || currentTab === 'ai_exam_creator' ? 'block' : 'hidden'}>
-            <ExamGradingView
-              initialArea={
-                currentTab === 'exam_practice' ? 'practice_bank' :
-                currentTab === 'ai_exam_creator' ? 'ai_lesson_plan' :
-                examSection
-              }
-              onNavigate={handleSelectTab}
-              onSelectExamForGrading={handleSelectExamForGrading}
-            />
+            {mountedGroups.exam && (
+              <Suspense fallback={<ModuleLoadingFallback />}>
+                <ExamGradingView
+                  initialArea={
+                    currentTab === 'exam_practice' ? 'practice_bank' :
+                    currentTab === 'ai_exam_creator' ? 'ai_lesson_plan' :
+                    examSection
+                  }
+                  onNavigate={handleSelectTab}
+                  onSelectExamForGrading={handleSelectExamForGrading}
+                  incomingAssessmentSource={incomingAssessmentSource}
+                  onConsumeIncomingAssessmentSource={() => setIncomingAssessmentSource(null)}
+                />
+              </Suspense>
+            )}
+          </div>
+
+          {/* ========================================================= */}
+          {/* PHÂN HỆ 4: TRỢ LÝ SOẠN GIÁO ÁN AI THEO TIẾT (BASIC/PLUS)  */}
+          {/* Giữ nguyên state khi giáo viên chuyển tab                 */}
+          {/* ========================================================= */}
+          <div className={currentTab === 'lesson_plans' ? 'block' : 'hidden'}>
+            {mountedGroups.lesson_plans && (
+              <Suspense fallback={<ModuleLoadingFallback />}>
+                <LessonPlanCreatorView
+                  onNavigate={handleSelectTab}
+                  onPrepareLectureFromSource={handlePrepareLectureFromSource}
+                  onPrepareQuickQuestionsFromSource={handlePrepareQuickQuestionsFromSource}
+                  externalOpenRequest={externalLessonPlanOpen}
+                />
+              </Suspense>
+            )}
+          </div>
+
+          {/* ========================================================= */}
+          {/* PHÂN HỆ 5: TRỢ LÝ THUYẾT GIẢNG AI CHUYÊN NGHIỆP (PLUS)    */}
+          {/* Giữ nguyên state khi giáo viên chuyển tab                 */}
+          {/* ========================================================= */}
+          <div className={currentTab === 'lecture_assistant' ? 'block' : 'hidden'}>
+            {mountedGroups.lecture_assistant && (
+              <Suspense fallback={<ModuleLoadingFallback />}>
+                <LectureAssistantView
+                  onNavigate={handleSelectTab}
+                  incomingSource={incomingLectureSource}
+                  onOpenLessonPlanMaterial={handleOpenSourceLessonPlan}
+                  onPrepareQuickQuestionsFromLecture={(lecture, sectionIds) =>
+                    handlePrepareQuickQuestionsFromSource({
+                      mode: 'from_lecture',
+                      lecture,
+                      lectureScope: sectionIds?.length ? 'sections' : 'full',
+                      sectionIds,
+                    })
+                  }
+                />
+              </Suspense>
+            )}
+          </div>
+
+          {/* ========================================================= */}
+          {/* PHÂN HỆ 6: TRỢ LÝ HỎI ĐÁP NHANH TRÊN LỚP (PLUS)           */}
+          {/* Giữ nguyên state khi giáo viên chuyển tab                 */}
+          {/* ========================================================= */}
+          <div className={currentTab === 'quick_questions' ? 'block' : 'hidden'}>
+            {mountedGroups.quick_questions && (
+              <Suspense fallback={<ModuleLoadingFallback />}>
+                <QuickQuestionsView
+                  userId={user?.id}
+                  teacherProfile={profile || undefined}
+                  pendingSource={pendingQuickQuestionSource}
+                  onConsumePendingSource={() => setPendingQuickQuestionSource(null)}
+                  onUpgradeClick={() => handleSelectTab('pricing')}
+                  onOpenSourceMaterial={handleOpenSourceFromQuickQuestions}
+                  onCreateAssessmentFromQuestions={(qq) =>
+                    handlePrepareAssessmentFromSource({
+                      mode: 'from_quick_questions',
+                      quickQuestions: qq,
+                    })
+                  }
+                />
+              </Suspense>
+            )}
+          </div>
+
+          {/* Gói dịch vụ & Bảng giá EduFlow V2 (kết nối Supabase Subscription & Pricing) */}
+          <div className={currentTab === 'pricing' ? 'block' : 'hidden'}>
+            {currentTab === 'pricing' && (
+              <Suspense fallback={<ModuleLoadingFallback />}>
+                <PricingView isPublicMode={false} onNavigate={handleSelectTab} />
+              </Suspense>
+            )}
           </div>
 
           {/* Góp ý từ tài khoản giáo viên – ngoài 3 phân hệ nghiệp vụ */}
           <div className={currentTab === 'feedback' ? 'block' : 'hidden'}>
-            {currentTab === 'feedback' && <TeacherFeedbackView />}
+            {currentTab === 'feedback' && (
+              <Suspense fallback={<ModuleLoadingFallback />}>
+                <TeacherFeedbackView />
+              </Suspense>
+            )}
           </div>
 
           {/* ========================================================= */}
           {/* HỆ THỐNG: CÀI ĐẶT                                        */}
           {/* ========================================================= */}
           <div className={currentTab === 'settings' ? 'block' : 'hidden'}>
-            <SettingsView />
+            {mountedGroups.settings && (
+              <Suspense fallback={<ModuleLoadingFallback />}>
+                <SettingsView onNavigate={handleSelectTab} />
+              </Suspense>
+            )}
           </div>
         </main>
       </div>
 
-      {/* Modals Xác thực & Hồ sơ */}
-      <AuthModal
-        isOpen={isAuthOpen}
-        initialMode={authMode}
-        onClose={() => setIsAuthOpen(false)}
-      />
+      {/* Modals Xác thực & Hồ sơ (chỉ tải khi cần hiển thị) */}
+      {isAuthOpen && (
+        <Suspense fallback={null}>
+          <AuthModal
+            isOpen={isAuthOpen}
+            initialMode={authMode}
+            onClose={() => setIsAuthOpen(false)}
+          />
+        </Suspense>
+      )}
 
-      <ProfileModal
-        isOpen={isProfileOpen}
-        onClose={() => setIsProfileOpen(false)}
-      />
+      {isProfileOpen && (
+        <Suspense fallback={null}>
+          <ProfileModal
+            isOpen={isProfileOpen}
+            onClose={() => setIsProfileOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Modal hoàn thiện cấp học và môn giảng dạy cho tài khoản chưa hoàn tất hồ sơ */}
-      <CompleteProfileModal
-        isOpen={Boolean(
-          user &&
-          profile &&
+      {Boolean(
+        user &&
+        profile &&
+        (
+          !profile.education_level ||
           (
-            !profile.education_level ||
-            (
-              (profile.education_level === 'lower_secondary' || profile.education_level === 'upper_secondary') &&
-              !profile.subject?.trim()
-            )
+            (profile.education_level === 'lower_secondary' || profile.education_level === 'upper_secondary') &&
+            !profile.subject?.trim()
           )
-        )}
-      />
+        )
+      ) && (
+        <Suspense fallback={null}>
+          <CompleteProfileModal isOpen={true} />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -260,7 +590,9 @@ function MainLayout() {
 export function App() {
   return (
     <AuthProvider>
-      <MainLayout />
+      <SubscriptionProvider>
+        <MainLayout />
+      </SubscriptionProvider>
     </AuthProvider>
   );
 }

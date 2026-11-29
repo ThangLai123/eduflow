@@ -1,5 +1,3 @@
-import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { createWorker } from 'tesseract.js';
 import type {
   PdfReportType,
   PdfPageData,
@@ -10,17 +8,23 @@ import type {
 } from '../types';
 import { validateScore } from './gradeValidator';
 
-// Cấu hình worker cho pdfjs-dist
-if (typeof window !== 'undefined' && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
-  try {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-      'pdfjs-dist/build/pdf.worker.mjs',
-      import.meta.url
-    ).toString();
-  } catch {
-    // Dự phòng CDN nếu môi trường đặc biệt không phân giải được URL worker
-    pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
+let cachedPdfJsLib: typeof import('pdfjs-dist/legacy/build/pdf.mjs') | null = null;
+
+async function getPdfJsLib() {
+  if (cachedPdfJsLib) return cachedPdfJsLib;
+  const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  if (typeof window !== 'undefined' && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
+    try {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+        'pdfjs-dist/build/pdf.worker.mjs',
+        import.meta.url
+      ).toString();
+    } catch {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
+    }
   }
+  cachedPdfJsLib = pdfjsLib;
+  return pdfjsLib;
 }
 
 export const MAX_PDF_FILE_SIZE = 25 * 1024 * 1024; // 25MB
@@ -50,6 +54,7 @@ export async function readPdfDocument(
     arrayBuffer = await file.arrayBuffer();
   }
 
+  const pdfjsLib = await getPdfJsLib();
   let loadingTask;
   try {
     loadingTask = pdfjsLib.getDocument({
@@ -60,7 +65,7 @@ export async function readPdfDocument(
     throw new Error(`Không thể khởi tạo đọc PDF: ${err.message || 'Lỗi không xác định'}`);
   }
 
-  let pdfDoc: pdfjsLib.PDFDocumentProxy;
+  let pdfDoc;
   try {
     pdfDoc = await loadingTask.promise;
   } catch (err: any) {
@@ -698,6 +703,7 @@ export async function performOcrOnPdfCanvas(
   canvas: HTMLCanvasElement,
   onProgress?: (percent: number) => void
 ): Promise<string> {
+  const { createWorker } = await import('tesseract.js');
   const worker = await createWorker('vie');
 
   if (onProgress) {

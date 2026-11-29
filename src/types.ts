@@ -6,11 +6,14 @@ export type NavTab =
   | 'question_bank' 
   | 'paper_grading'
   | 'lesson_plans' 
+  | 'lecture_assistant'
+  | 'quick_questions'
   | 'classes_students' 
   | 'exam_practice'
   | 'ai_exam_creator'
   | 'analytics' 
   | 'saved_exams' 
+  | 'pricing'
   | 'feedback'
   | 'settings';
 

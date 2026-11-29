@@ -11,6 +11,72 @@
   --color-border: #D5E2FF;
   --color-text-primary: #172B4D;
   --color-text-secondary: #64748B;
+
+  /* EduFlow Compact UI Design Tokens (Phase 06A) */
+  --ef-radius-btn: 0.5rem;
+  --ef-radius-input: 0.5rem;
+  --ef-radius-card: 0.625rem;
+  --ef-radius-modal: 0.75rem;
+  --ef-btn-sm: 1.875rem;
+  --ef-btn-md: 2.125rem;
+  --ef-btn-lg: 2.375rem;
+  --ef-input-h: 2.25rem;
+  --ef-topbar-h: 3.375rem;
+  --ef-sidebar-w: 14.5rem;
+}
+
+@layer components {
+  .ef-card {
+    @apply rounded-[10px] border border-slate-200/90 bg-white shadow-sm;
+  }
+
+  .ef-card-pad {
+    @apply p-3 sm:p-3.5;
+  }
+
+  .ef-page-title {
+    @apply text-[17px] sm:text-[19px] font-bold text-textPrimary tracking-tight leading-snug;
+  }
+
+  .ef-section-title {
+    @apply text-sm font-bold text-textPrimary leading-snug;
+  }
+
+  .ef-label {
+    @apply block text-xs font-semibold text-slate-600 mb-1;
+  }
+
+  .ef-input {
+    @apply w-full min-h-[44px] sm:min-h-0 sm:h-9 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 transition;
+  }
+
+  .ef-select {
+    @apply min-h-[44px] sm:min-h-0 sm:h-9 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 transition;
+  }
+
+  .ef-textarea {
+    @apply w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 transition;
+  }
+
+  .ef-btn-primary {
+    @apply min-h-[44px] sm:min-h-0 sm:h-9 px-3.5 rounded-lg bg-primary hover:bg-primary-hover disabled:opacity-50 text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition active:scale-[0.99] cursor-pointer;
+  }
+
+  .ef-btn-secondary {
+    @apply min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 disabled:opacity-45 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer;
+  }
+
+  .ef-btn-ghost {
+    @apply min-h-[44px] sm:min-h-0 sm:h-8 px-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-40 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer;
+  }
+
+  .ef-btn-icon {
+    @apply min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-8 sm:w-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 disabled:opacity-35 text-slate-600 hover:text-slate-900 inline-flex items-center justify-center transition cursor-pointer;
+  }
+
+  .ef-btn-danger-icon {
+    @apply min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-8 sm:w-8 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 disabled:opacity-35 text-slate-500 hover:text-rose-600 inline-flex items-center justify-center transition cursor-pointer;
+  }
 }
 
 html, body {

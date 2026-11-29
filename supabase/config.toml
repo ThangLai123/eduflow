@@ -1,0 +1,28 @@
+# ==============================================================================
+# EDUFLOW V2 – SUPABASE EDGE FUNCTIONS CONFIG
+# ==============================================================================
+# Lưu ý bảo mật:
+# - Edge Function `ai-teaching-assistant` tự xác thực Supabase JWT nội bộ qua
+#   `authClient.auth.getUser(jwt)` (hỗ trợ đầy đủ cả khóa ký ES256 / sb_publishable_
+#   mới và HS256 cũ). Mọi request không có JWT hợp lệ đều bị từ chối với HTTP 401.
+# - Đặt verify_jwt = false ở lớp Gateway cũ để tránh lỗi không tương thích khi
+#   project dùng khóa publishable/asymmetric JWT theo chuẩn Supabase mới.
+# ==============================================================================
+
+[functions.ai-teaching-assistant]
+verify_jwt = false
+
+# Endpoint tạo link thanh toán & kiểm tra trạng thái tự xác thực Supabase JWT nội bộ qua authClient.auth.getUser(jwt)
+[functions.payment-checkout]
+verify_jwt = false
+
+[functions.payment-status]
+verify_jwt = false
+
+# Endpoint Webhook payOS không có JWT giáo viên; BẮT BUỘC xác thực chữ ký HMAC-SHA256 payOS trước mọi thao tác ghi
+[functions.payment-webhook]
+verify_jwt = false
+
+# Endpoint legacy generate-exam đã được khóa cứng xác thực JWT + PLUS entitlement + AI quota nội bộ (Phase 05C)
+[functions.generate-exam]
+verify_jwt = false

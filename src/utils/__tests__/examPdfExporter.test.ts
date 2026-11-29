@@ -245,7 +245,7 @@ describe('KIỂM THỬ XUẤT ĐỀ VÀ PDF THỰC TẾ (EDUFLOW)', () => {
   });
 
   it('2. Xuất nhị phân PDF chuẩn ISO 32000 cho Đề học sinh: Đúng số trang và đọc được qua pdfjs-dist', async () => {
-    const pdfBytes = generateExamPdfBinary(sampleMath6Exam, { mode: 'exam_only' });
+    const pdfBytes = await generateExamPdfBinary(sampleMath6Exam, { mode: 'exam_only' });
     expect(pdfBytes).toBeInstanceOf(Uint8Array);
     expect(pdfBytes.byteLength).toBeGreaterThan(1000);
 
@@ -273,7 +273,7 @@ describe('KIỂM THỬ XUẤT ĐỀ VÀ PDF THỰC TẾ (EDUFLOW)', () => {
   });
 
   it('3. Xuất file PDF Đề kèm Đáp án (Combined): Tách biệt rõ ràng phần đề và phần đáp án', async () => {
-    const pdfBytes = generateExamPdfBinary(sampleMath6Exam, { mode: 'combined' });
+    const pdfBytes = await generateExamPdfBinary(sampleMath6Exam, { mode: 'combined' });
     const pdfDoc = await pdfjsLib.getDocument({ data: pdfBytes.slice(0) }).promise;
 
     // Đề thi 10 câu kèm bảng đáp án + barem rubric tự luận sẽ ngắt thành nhiều trang
@@ -297,7 +297,7 @@ describe('KIỂM THỬ XUẤT ĐỀ VÀ PDF THỰC TẾ (EDUFLOW)', () => {
   });
 
   it('4. Bảo toàn nguyên vẹn 100% dữ liệu đã xác nhận (không mất câu nào)', async () => {
-    const pdfBytes = generateExamPdfBinary(sampleMath6Exam, { mode: 'combined' });
+    const pdfBytes = await generateExamPdfBinary(sampleMath6Exam, { mode: 'combined' });
     const pdfDoc = await pdfjsLib.getDocument({ data: pdfBytes.slice(0) }).promise;
 
     let fullDocText = '';
@@ -330,10 +330,10 @@ describe('KIỂM THỬ XUẤT ĐỀ VÀ PDF THỰC TẾ (EDUFLOW)', () => {
       fs.mkdirSync(renderDir, { recursive: true });
     }
 
-    const pdfBytes = generateExamPdfBinary(sampleMath6Exam, { mode: 'combined' });
+    const pdfBytes = await generateExamPdfBinary(sampleMath6Exam, { mode: 'combined' });
     fs.writeFileSync(path.join(renderDir, 'EduFlow_De_Kem_DapAn_Toan_6.pdf'), Buffer.from(pdfBytes));
 
-    const studentPdfBytes = generateExamPdfBinary(sampleMath6Exam, { mode: 'exam_only' });
+    const studentPdfBytes = await generateExamPdfBinary(sampleMath6Exam, { mode: 'exam_only' });
     fs.writeFileSync(path.join(renderDir, 'EduFlow_DeKiemTra_Toan_6_HocSinh.pdf'), Buffer.from(studentPdfBytes));
 
     const pdfDoc = await pdfjsLib.getDocument({ data: pdfBytes.slice(0) }).promise;
@@ -359,10 +359,10 @@ describe('KIỂM THỬ XUẤT ĐỀ VÀ PDF THỰC TẾ (EDUFLOW)', () => {
     }
   });
 
-  it('6. Kiểm tra chức năng Xuất Word đồng bộ với cùng nguồn dữ liệu', () => {
-    // Không ném lỗi và tạo file Word mở được
-    expect(() => exportExamToWord(sampleMath6Exam, { mode: 'exam_only' })).not.toThrow();
-    expect(() => exportExamToWord(sampleMath6Exam, { mode: 'combined' })).not.toThrow();
+  it('6. Kiểm tra chức năng Xuất Word đồng bộ với cùng nguồn dữ liệu', async () => {
+    // Không ném lỗi và tạo file Word (.docx OOXML thật) mở được
+    await expect(exportExamToWord(sampleMath6Exam, { mode: 'exam_only' })).resolves.toBeTruthy();
+    await expect(exportExamToWord(sampleMath6Exam, { mode: 'combined' })).resolves.toBeTruthy();
   });
 
 });

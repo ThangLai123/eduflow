@@ -25,6 +25,10 @@ import { ManualQuestionPickerView } from './exam-creator/ManualQuestionPickerVie
 import { AILessonPlanWorkflowView } from './exam-creator/AILessonPlanWorkflowView';
 import { FinalizeExamUnifiedView } from './exam-creator/FinalizeExamUnifiedView';
 import { SavedExamsLibrary } from './exam-creator/SavedExamsLibrary';
+import {
+  SmartAssessmentView,
+  type IncomingAssessmentSourceSelection,
+} from './exam-creator/SmartAssessmentView';
 import { ExamPracticeLibraryView } from './ExamPracticeLibraryView';
 
 export type ExamHubArea = 'practice_bank' | 'create_manual' | 'ai_lesson_plan';
@@ -33,12 +37,16 @@ interface ExamGradingViewProps {
   initialArea?: ExamHubArea | ExamModuleSection | NavTab;
   onNavigate?: (tab: NavTab) => void;
   onSelectExamForGrading?: (exam: { title: string; subject: string }) => void;
+  incomingAssessmentSource?: IncomingAssessmentSourceSelection | null;
+  onConsumeIncomingAssessmentSource?: () => void;
 }
 
 export const ExamGradingView: React.FC<ExamGradingViewProps> = ({
   initialArea,
   onNavigate,
-  onSelectExamForGrading
+  onSelectExamForGrading,
+  incomingAssessmentSource,
+  onConsumeIncomingAssessmentSource,
 }) => {
   const { user } = useAuth();
 
@@ -66,6 +74,7 @@ export const ExamGradingView: React.FC<ExamGradingViewProps> = ({
   // Chế độ con trong Khu vực C (AI)
   const [aiDraftExam, setAiDraftExam] = useState<GeneratedExam | null>(null);
   const [aiIsFinalizing, setAiIsFinalizing] = useState<boolean>(false);
+  const [aiSubMode, setAiSubMode] = useState<'smart_hybrid' | 'v1_lesson_plan'>('smart_hybrid');
 
   const [bankQuestionsCount, setBankQuestionsCount] = useState<number>(0);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
@@ -347,17 +356,56 @@ export const ExamGradingView: React.FC<ExamGradingViewProps> = ({
         </div>
       )}
 
-      {/* KHU VỰC C: AI TẠO ĐỀ */}
+      {/* KHU VỰC C: TẠO BÀI KIỂM TRA THÔNG MINH HYBRID (PLUS) & AI V1 */}
       {activeArea === 'ai_lesson_plan' && (
         <div className="space-y-4">
           {!aiIsFinalizing && (
-            <AILessonPlanWorkflowView
-              onBackToMethods={() => {}}
-              onProceedToFinalize={(draft) => {
-                setAiDraftExam(draft);
-                setAiIsFinalizing(true);
-              }}
-            />
+            <>
+              <div className="flex flex-wrap items-center gap-2 bg-white border border-slate-200 rounded-xl p-2 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setAiSubMode('smart_hybrid')}
+                  className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                    aiSubMode === 'smart_hybrid'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  Tạo bài kiểm tra thông minh Hybrid (PLUS)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAiSubMode('v1_lesson_plan')}
+                  className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                    aiSubMode === 'v1_lesson_plan'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  Soạn từ file giáo án (V1)
+                </button>
+              </div>
+
+              {aiSubMode === 'smart_hybrid' ? (
+                <SmartAssessmentView
+                  onNavigate={onNavigate}
+                  incomingSource={incomingAssessmentSource}
+                  onConsumeIncomingSource={onConsumeIncomingAssessmentSource}
+                  onOpenExamInEditor={(draft) => {
+                    setAiDraftExam(draft);
+                    setAiIsFinalizing(true);
+                  }}
+                />
+              ) : (
+                <AILessonPlanWorkflowView
+                  onBackToMethods={() => {}}
+                  onProceedToFinalize={(draft) => {
+                    setAiDraftExam(draft);
+                    setAiIsFinalizing(true);
+                  }}
+                />
+              )}
+            </>
           )}
 
           {aiIsFinalizing && aiDraftExam && (

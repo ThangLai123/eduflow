@@ -9,11 +9,16 @@ import {
   GraduationCap
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import type { EducationLevel } from '../../types';
+import type { EducationLevel, NavTab } from '../../types';
 import { EDUCATION_LEVEL_OPTIONS, getEducationLevelShortLabel } from '../../utils/educationLevelHelper';
 import { getSubjectsForEducationLevel, isValidSubjectForLevel } from '../../utils/subjectHelper';
+import { MySubscriptionPanel } from '../MySubscriptionPanel';
 
-export const SettingsView: React.FC = () => {
+interface SettingsViewProps {
+  onNavigate?: (tab: NavTab) => void;
+}
+
+export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigate }) => {
   const { user, profile, updateProfile } = useAuth();
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
@@ -62,12 +67,12 @@ export const SettingsView: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto max-w-4xl pb-12 space-y-5 animate-in fade-in duration-150">
+    <div className="mx-auto max-w-4xl pb-8 space-y-3.5 animate-in fade-in duration-150">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-border pb-3 gap-4">
+      <div className="flex items-center justify-between border-b border-border pb-2.5 gap-3">
         <div className="flex items-center gap-2">
-          <SettingsIcon className="h-4 w-4 text-slate-700" />
-          <h1 className="text-base sm:text-lg font-bold text-textPrimary tracking-tight">
+          <SettingsIcon className="h-4 w-4 text-primary" />
+          <h1 className="text-[17px] font-bold text-textPrimary tracking-tight">
             Cài đặt
           </h1>
         </div>
@@ -75,7 +80,7 @@ export const SettingsView: React.FC = () => {
         <button
           type="button"
           onClick={handleSave}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-xs transition active:scale-95 shrink-0"
+          className="min-h-[44px] sm:min-h-0 sm:h-8 inline-flex items-center gap-1.5 px-3 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-2xs transition active:scale-95 shrink-0 cursor-pointer"
         >
           <Save className="h-3.5 w-3.5" />
           <span>Lưu thay đổi</span>
@@ -83,23 +88,29 @@ export const SettingsView: React.FC = () => {
       </div>
 
       {errorMessage && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800 flex items-center gap-2 animate-in fade-in">
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 flex items-center gap-2 animate-in fade-in">
           <span className="font-semibold">{errorMessage}</span>
         </div>
       )}
 
       {savedNotice && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800 flex items-center gap-2 animate-in fade-in">
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 flex items-center gap-2 animate-in fade-in">
           <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
           <span>{savedNotice}</span>
         </div>
       )}
 
+      {/* Khu vực Gói của tôi (kết nối trực tiếp Supabase RPC) */}
+      <MySubscriptionPanel
+        onViewPricing={onNavigate ? () => onNavigate('pricing') : undefined}
+        onOpenSupport={onNavigate ? () => onNavigate('feedback') : undefined}
+      />
+
       {/* Grid cài đặt */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         {/* Khối 1: Thông tin tài khoản & Trường học */}
-        <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs space-y-4">
-          <div className="flex items-center gap-2 border-b border-border pb-3">
+        <div className="rounded-[10px] border border-border bg-surface p-3.5 sm:p-4 shadow-2xs space-y-3">
+          <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
             <User className="h-4 w-4 text-primary" />
             <h2 className="text-xs font-bold text-textPrimary">Hồ sơ giáo viên</h2>
           </div>
@@ -188,8 +199,8 @@ export const SettingsView: React.FC = () => {
         </div>
 
         {/* Khối 2: Cấu hình quy chuẩn chấm điểm & Giọng nói */}
-        <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs space-y-4">
-          <div className="flex items-center gap-2 border-b border-border pb-3">
+        <div className="rounded-[10px] border border-border bg-surface p-3.5 sm:p-4 shadow-2xs space-y-3">
+          <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
             <Sliders className="h-4 w-4 text-primary" />
             <h2 className="text-xs font-bold text-textPrimary">Quy chuẩn Điểm số & Giọng nói</h2>
           </div>

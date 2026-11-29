@@ -20,6 +20,13 @@ dist-ssr
 .env.production
 !.env.example
 
+# Supabase CLI temporary files & database backups (NEVER commit)
+supabase/.temp/
+backups/
+*.dump
+*.bak
+*.sqlite
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

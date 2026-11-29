@@ -1,6 +1,8 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { User, Session } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { clearInMemoryBackupCache } from '../utils/localBackupStorage';
+import { formatAuthErrorVi } from '../utils/authErrorUx';
 import type { TeacherProfile, EducationLevel } from '../types';
 
 interface AuthContextType {
@@ -14,6 +16,7 @@ interface AuthContextType {
   signInAsDemo: (teacherName?: string, schoolName?: string, subject?: string, educationLevel?: EducationLevel) => Promise<{ error: string | null; success: boolean }>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<{ error: string | null; success: boolean }>;
+  changePassword: (newPassword: string) => Promise<{ error: string | null; success: boolean }>;
   updateProfile: (updates: Partial<TeacherProfile>) => Promise<{ error: string | null; success: boolean }>;
   refreshProfile: () => Promise<void>;
 }
@@ -28,13 +31,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState<boolean>(true);
   const isConfigured = isSupabaseConfigured();
 
+  // Phase 06B: Dedup fetchProfile khi getSession + onAuthStateChange kích hoạt đồng thời
+  const inFlightProfileUserIdRef = useRef<string | null>(null);
+
   // Tải thông tin hồ sơ giáo viên từ bảng profiles
-  const fetchProfile = async (userId: string, userEmail?: string, userMetadata?: Record<string, any>) => {
+  const fetchProfile = useCallback(async (userId: string, userEmail?: string, userMetadata?: Record<string, any>) => {
     if (!supabase) return;
+    if (inFlightProfileUserIdRef.current === userId) return;
+    inFlightProfileUserIdRef.current = userId;
     try {
       const { data, error } = await supabase
         .from('profiles')
-        .select('*')
+        .select('id, email, full_name, school_name, subject, education_level, created_at, updated_at')
         .eq('id', userId)
         .maybeSingle();
 
@@ -76,8 +84,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch (err) {
       console.error('Không thể truy vấn hồ sơ giáo viên:', err);
+    } finally {
+      if (inFlightProfileUserIdRef.current === userId) {
+        inFlightProfileUserIdRef.current = null;
+      }
     }
-  };
+  }, []);
 
   // Khởi tạo phiên và lắng nghe thay đổi trạng thái xác thực
   useEffect(() => {
@@ -164,7 +176,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       if (error) {
-        return { error: error.message, success: false };
+        return { error: formatAuthErrorVi(error.message, 'Đăng ký tài khoản chưa thành công.'), success: false };
       }
 
       if (data.user) {
@@ -207,7 +219,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       if (error) {
-        return { error: error.message, success: false };
+        return { error: formatAuthErrorVi(error.message, 'Đăng ký tài khoản chưa thành công.'), success: false };
       }
 
       if (data.user) {
@@ -263,6 +275,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signOut = async () => {
     try {
       localStorage.removeItem(LOCAL_SESSION_KEY);
+      clearInMemoryBackupCache();
       if (supabase) {
         await supabase.auth.signOut();
       }
@@ -288,12 +301,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       if (error) {
-        return { error: error.message, success: false };
+        return { error: formatAuthErrorVi(error.message, 'Không thể gửi email khôi phục mật khẩu.'), success: false };
       }
 
       return { error: null, success: true };
     } catch (err: any) {
-      return { error: err.message || 'Lỗi gửi yêu cầu khôi phục mật khẩu', success: false };
+      return { error: formatAuthErrorVi(err?.message, 'Lỗi gửi yêu cầu khôi phục mật khẩu.'), success: false };
+    }
+  };
+
+  // Đổi mật khẩu cho tài khoản giáo viên đang đăng nhập
+  const changePassword = async (newPassword: string) => {
+    if (!isConfigured || !supabase || !user || user.id === 'demo-teacher-001') {
+      return {
+        error: 'Chức năng đổi mật khẩu chỉ áp dụng cho tài khoản giáo viên thật đã đăng nhập.',
+        success: false,
+      };
+    }
+    if (newPassword.length < 6) {
+      return { error: 'Mật khẩu mới cần có tối thiểu 6 ký tự.', success: false };
+    }
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) {
+        return { error: formatAuthErrorVi(error.message, 'Không thể đổi mật khẩu lúc này.'), success: false };
+      }
+      return { error: null, success: true };
+    } catch (err: any) {
+      return { error: formatAuthErrorVi(err?.message, 'Không thể đổi mật khẩu lúc này.'), success: false };
     }
   };
 
@@ -331,7 +366,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .eq('id', user.id);
 
       if (error) {
-        return { error: error.message, success: false };
+        return { error: formatAuthErrorVi(error.message, 'Đăng ký tài khoản chưa thành công.'), success: false };
       }
 
       // Đồng bộ user_metadata trên Supabase Auth (tùy chọn nhưng hữu ích)
@@ -358,23 +393,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const authContextValue = useMemo<AuthContextType>(
+    () => ({
+      user,
+      profile,
+      session,
+      loading,
+      isConfigured,
+      signUp,
+      signIn,
+      signInAsDemo,
+      signOut,
+      resetPassword,
+      changePassword,
+      updateProfile,
+      refreshProfile,
+    }),
+    [user, profile, session, loading, isConfigured]
+  );
+
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        profile,
-        session,
-        loading,
-        isConfigured,
-        signUp,
-        signIn,
-        signInAsDemo,
-        signOut,
-        resetPassword,
-        updateProfile,
-        refreshProfile,
-      }}
-    >
+    <AuthContext.Provider value={authContextValue}>
       {children}
     </AuthContext.Provider>
   );

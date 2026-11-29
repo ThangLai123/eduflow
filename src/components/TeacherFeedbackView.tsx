@@ -1,10 +1,44 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Loader2, MessageSquareHeart, RefreshCw, Send } from 'lucide-react';
+import {
+  AlertCircle,
+  BookOpen,
+  CheckCircle2,
+  HelpCircle,
+  Loader2,
+  MessageSquareHeart,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
-  createTeacherFeedback, listMyFeedback, FEEDBACK_CATEGORIES, FEEDBACK_STATUSES,
-  type FeedbackCategory, type TeacherFeedback,
+  createTeacherFeedback,
+  listMyFeedback,
+  FEEDBACK_CATEGORIES,
+  FEEDBACK_STATUSES,
+  type FeedbackCategory,
+  type TeacherFeedback,
 } from '../services/teacherFeedbackService';
+import { PolicyCenterModal, type PolicyDocumentId } from './legal/PolicyCenterModal';
+
+const HELP_FAQ_ITEMS = [
+  {
+    q: 'Khi gói BASIC hoặc PLUS hết hạn, giáo án và bảng điểm đã tạo có bị mất không?',
+    a: 'Không. Toàn bộ lớp học, điểm số, giáo án, kế hoạch tuần, bài thuyết giảng và đề thi đã lưu đều được bảo toàn. Bạn vẫn có thể xem và xuất tài liệu cũ; chỉ không tạo mới bằng AI vượt ngoài quyền FREE.',
+  },
+  {
+    q: 'Hạn mức AI được tính và làm mới như thế nào?',
+    a: 'BASIC có 8 lượt/ngày (40 lượt/tháng); PLUS có 25 lượt/ngày (180 lượt/tháng). Lượt ngày làm mới lúc 00:00 (giờ VN), lượt tháng làm mới ngày 01 hàng tháng. Nếu AI gặp lỗi kỹ thuật, hệ thống tự hoàn lại lượt sử dụng.',
+  },
+  {
+    q: 'Tôi đã chuyển khoản thanh toán nhưng gói chưa kích hoạt ngay thì làm sao?',
+    a: 'Vào Cài đặt → Gói của tôi → Lịch sử đơn hàng để bấm kiểm tra lại trạng thái. Nếu vẫn chưa đồng bộ, hãy gửi yêu cầu hỗ trợ tại biểu mẫu bên cạnh kèm mã đơn hàng EduFlow (ví dụ: EDF-...) để đội ngũ đối soát.',
+  },
+  {
+    q: 'EduFlow có tự động trừ tiền gia hạn mỗi tháng không?',
+    a: 'Không. EduFlow không lưu thông tin thẻ/tài khoản ngân hàng và không tự động trừ tiền. Việc gia hạn luôn do giáo viên chủ động thực hiện.',
+  },
+];
 
 function dateTime(value: string) {
   return new Date(value).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -20,6 +54,16 @@ export const TeacherFeedbackView: React.FC = () => {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [policyModal, setPolicyModal] = useState<{ open: boolean; id: PolicyDocumentId }>({
+    open: false,
+    id: 'terms',
+  });
+
+  const applyPaymentSupportPreset = () => {
+    setCategory('other');
+    setTitle('Yêu cầu hỗ trợ đối soát thanh toán gói EduFlow');
+    setContent('Mã đơn hàng EduFlow (EDF-...): \nThời gian chuyển khoản: \nMô tả vấn đề cần hỗ trợ: ');
+  };
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -59,77 +103,121 @@ export const TeacherFeedbackView: React.FC = () => {
   }
 
   return (
-    <section className="mx-auto max-w-5xl space-y-5">
-      <div className="rounded-2xl border border-border bg-surface p-5">
+    <section className="mx-auto max-w-5xl space-y-3.5 pb-6">
+      <div className="rounded-[10px] border border-border bg-surface px-4 py-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <MessageSquareHeart className="h-5 w-5 text-primary" />
-          <h2 className="text-lg font-bold text-textPrimary">Góp ý & Phản hồi</h2>
+          <MessageSquareHeart className="h-4 w-4 text-primary shrink-0" />
+          <div>
+            <h2 className="text-[17px] font-bold text-textPrimary">Trung tâm Hỗ trợ &amp; Phản hồi</h2>
+            <p className="text-xs text-textSecondary">Câu hỏi thường gặp, báo lỗi, hỗ trợ thanh toán và góp ý cải tiến.</p>
+          </div>
         </div>
-        <p className="mt-1 text-sm text-textSecondary">Chia sẻ lỗi, đề xuất và những điều thầy/cô muốn EduFlow cải thiện.</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={applyPaymentSupportPreset}
+            className="h-8 px-2.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-primary text-xs font-semibold cursor-pointer"
+          >
+            Hỗ trợ thanh toán
+          </button>
+          <button
+            type="button"
+            onClick={() => setPolicyModal({ open: true, id: 'refund' })}
+            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-textPrimary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+            <span>Chính sách &amp; Điều khoản</span>
+          </button>
+        </div>
       </div>
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)]">
-        <form onSubmit={submit} className="min-w-0 space-y-4 rounded-2xl border border-border bg-surface p-5">
-          <h3 className="font-bold text-textPrimary">Gửi góp ý</h3>
+      {/* Câu hỏi thường gặp (Compact accordion/cards) */}
+      <div className="rounded-[10px] border border-border bg-surface p-3.5 space-y-2.5">
+        <div className="flex items-center gap-1.5 text-xs font-bold text-textPrimary">
+          <HelpCircle className="h-4 w-4 text-primary" />
+          <span>Câu hỏi thường gặp &amp; Hướng dẫn nhanh</span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          {HELP_FAQ_ITEMS.map((faq) => (
+            <div key={faq.q} className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 space-y-1">
+              <p className="text-xs font-bold text-textPrimary flex items-start gap-1.5">
+                <BookOpen className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
+                <span>{faq.q}</span>
+              </p>
+              <p className="text-[11px] text-textSecondary leading-relaxed pl-5">{faq.a}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)]">
+        <form onSubmit={submit} className="min-w-0 space-y-3 rounded-[10px] border border-border bg-surface p-3.5 sm:p-4">
+          <h3 className="text-sm font-bold text-textPrimary">Gửi góp ý</h3>
           <div>
-            <label htmlFor="feedback-category" className="mb-1.5 block text-xs font-semibold text-textSecondary">Loại góp ý</label>
+            <label htmlFor="feedback-category" className="mb-1 block text-xs font-semibold text-textSecondary">Loại góp ý</label>
             <select id="feedback-category" value={category} onChange={e => setCategory(e.target.value as FeedbackCategory)}
-              className="h-10 w-full rounded-xl border border-border bg-white px-3 text-sm text-textPrimary focus:border-primary focus:outline-none">
+              className="h-9 w-full rounded-lg border border-border bg-white px-2.5 text-[13px] text-textPrimary focus:border-primary focus:outline-none">
               {(Object.entries(FEEDBACK_CATEGORIES) as [FeedbackCategory, string][]).map(([value, label]) =>
                 <option key={value} value={value}>{label}</option>)}
             </select>
           </div>
           <div>
-            <label htmlFor="feedback-title" className="mb-1.5 block text-xs font-semibold text-textSecondary">Tiêu đề <span className="text-rose-500">*</span></label>
+            <label htmlFor="feedback-title" className="mb-1 block text-xs font-semibold text-textSecondary">Tiêu đề <span className="text-rose-500">*</span></label>
             <input id="feedback-title" required minLength={5} maxLength={150} value={title} onChange={e => setTitle(e.target.value)}
-              placeholder="Ví dụ: Cần thêm bộ lọc đề thi" className="h-10 w-full rounded-xl border border-border px-3 text-sm text-textPrimary focus:border-primary focus:outline-none" />
+              placeholder="Ví dụ: Cần thêm bộ lọc đề thi" className="h-9 w-full rounded-lg border border-border px-2.5 text-[13px] text-textPrimary focus:border-primary focus:outline-none" />
           </div>
           <div>
-            <label htmlFor="feedback-content" className="mb-1.5 block text-xs font-semibold text-textSecondary">Nội dung <span className="text-rose-500">*</span></label>
-            <textarea id="feedback-content" required minLength={10} maxLength={5000} rows={5} value={content} onChange={e => setContent(e.target.value)}
-              placeholder="Mô tả tình huống, mong muốn hoặc lỗi cần cải thiện..." className="w-full resize-y rounded-xl border border-border p-3 text-sm text-textPrimary focus:border-primary focus:outline-none" />
-            <p className="mt-1 text-right text-[11px] text-textSecondary">{content.length}/5000</p>
+            <label htmlFor="feedback-content" className="mb-1 block text-xs font-semibold text-textSecondary">Nội dung <span className="text-rose-500">*</span></label>
+            <textarea id="feedback-content" required minLength={10} maxLength={5000} rows={4} value={content} onChange={e => setContent(e.target.value)}
+              placeholder="Mô tả tình huống, mong muốn hoặc lỗi cần cải thiện..." className="w-full resize-y rounded-lg border border-border p-2.5 text-[13px] text-textPrimary focus:border-primary focus:outline-none" />
+            <p className="mt-0.5 text-right text-[11px] text-textSecondary">{content.length}/5000</p>
           </div>
 
-          {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{error}</div>}
-          {success && <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-700">
-            <CheckCircle2 className="h-4 w-4" />{success}</div>}
+          {error && <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{error}</div>}
+          {success && <div role="status" className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
+            <CheckCircle2 className="h-3.5 w-3.5" />{success}</div>}
           <button type="submit" disabled={sending || !user || title.trim().length < 5 || content.trim().length < 10}
-            className="flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-bold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
-            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            className="flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 text-[13px] font-semibold text-white transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer">
+            {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
             {sending ? 'Đang gửi...' : 'Gửi góp ý'}
           </button>
         </form>
 
-        <div className="min-w-0 rounded-2xl border border-border bg-surface p-5">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <h3 className="font-bold text-textPrimary">Góp ý của tôi ({items.length})</h3>
+        <div className="min-w-0 rounded-[10px] border border-border bg-surface p-3.5 sm:p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-textPrimary">Góp ý của tôi ({items.length})</h3>
             <button type="button" onClick={() => void load()} disabled={loading} title="Làm mới"
-              className="rounded-lg border border-border p-2 text-textSecondary hover:text-primary disabled:opacity-50">
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              className="h-8 w-8 flex items-center justify-center rounded-lg border border-border text-textSecondary hover:text-primary hover:bg-slate-50 disabled:opacity-50 cursor-pointer">
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             </button>
           </div>
-          {loading && items.length === 0 ? <p className="py-8 text-center text-sm text-textSecondary">Đang tải góp ý...</p>
-          : items.length === 0 ? <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-textSecondary">Chưa có góp ý nào được gửi.</p>
-          : <div className="max-h-[640px] space-y-3 overflow-y-auto pr-1">
-            {items.map(item => <article key={item.id} className="rounded-xl border border-border p-4">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          {loading && items.length === 0 ? <p className="py-6 text-center text-xs text-textSecondary">Đang tải góp ý...</p>
+          : items.length === 0 ? <p className="rounded-lg bg-slate-50 p-4 text-center text-xs text-textSecondary">Chưa có góp ý nào được gửi.</p>
+          : <div className="max-h-[580px] space-y-2.5 overflow-y-auto pr-1">
+            {items.map(item => <article key={item.id} className="rounded-lg border border-slate-200 p-3">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] text-textSecondary">{dateTime(item.created_at)}</span>
-                <span className="rounded-full bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700">{FEEDBACK_STATUSES[item.status] ?? item.status}</span>
+                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">{FEEDBACK_STATUSES[item.status] ?? item.status}</span>
               </div>
               <p className="text-[11px] font-semibold text-primary">{FEEDBACK_CATEGORIES[item.category] ?? item.category}</p>
-              <h4 className="mt-1 break-words text-sm font-bold text-textPrimary">{item.title}</h4>
-              <p className="mt-2 whitespace-pre-wrap break-words text-sm text-textSecondary">{item.message}</p>
-              {item.admin_reply && <div className="mt-3 rounded-xl border border-emerald-100 bg-emerald-50 p-3">
+              <h4 className="mt-0.5 break-words text-[13px] font-bold text-textPrimary">{item.title}</h4>
+              <p className="mt-1 whitespace-pre-wrap break-words text-[13px] text-textSecondary">{item.message}</p>
+              {item.admin_reply && <div className="mt-2.5 rounded-lg border border-emerald-100 bg-emerald-50 p-2.5">
                 <p className="text-xs font-bold text-emerald-800">Phản hồi từ EduFlow</p>
-                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-emerald-900">{item.admin_reply}</p>
-                {item.admin_replied_at && <p className="mt-2 text-[11px] text-emerald-700">{dateTime(item.admin_replied_at)}</p>}
+                <p className="mt-0.5 whitespace-pre-wrap break-words text-[13px] text-emerald-900">{item.admin_reply}</p>
+                {item.admin_replied_at && <p className="mt-1 text-[11px] text-emerald-700">{dateTime(item.admin_replied_at)}</p>}
               </div>}
             </article>)}
           </div>}
         </div>
       </div>
+
+      <PolicyCenterModal
+        isOpen={policyModal.open}
+        initialPolicyId={policyModal.id}
+        onClose={() => setPolicyModal((prev) => ({ ...prev, open: false }))}
+      />
     </section>
   );
 };
