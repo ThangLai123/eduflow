@@ -112,11 +112,19 @@
 
 ---
 
-## 13. GIT COMMIT HASH & 14. NHÁNH ĐÃ PUSH (CHỈ `eduflow-web`)
+## 13. GIT COMMIT HASH & 14. NHÁNH CHUẨN BỊ PUSH (CHỈ `eduflow-web`)
 
-- **Repository:** `https://github.com/ThangLai123/eduflow` (tuyệt đối KHÔNG push bất kỳ mã nguồn nào của `eduflow-bank-admin`).
-- **Nhánh đã push:** `feature/eduflow-v2-subscriptions` (KHÔNG force push, KHÔNG merge vào `main`, KHÔNG deploy Vercel Production).
-- **Commit mã nguồn chính:** `241b82d` (`feat(v2): sync promotions, announcements, dynamic FAQ, settings and Migration 13`) — đã quét 0 secret, 0 backup, và đã ẩn địa chỉ email cá nhân trong 2 báo cáo Phase 05D trước khi commit.
+- **Repository:** `https://github.com/ThangLai123/eduflow` (tuyệt đối KHÔNG chứa hay push bất kỳ mã nguồn nào của `eduflow-bank-admin`).
+- **Nhánh làm việc:** `feature/eduflow-v2-subscriptions` (KHÔNG force push, KHÔNG merge vào `main`, KHÔNG deploy Vercel Production; nhánh `main` giữ nguyên tại `ae9c1aa`).
+- **Commit đã tạo sạch trên `feature/eduflow-v2-subscriptions`:**
+  - `241b82d` — `feat(v2): sync promotions, announcements, dynamic FAQ, settings and Migration 13` (14 files, `+963 / -22`, 0 secret, 0 backup, đã ẩn email cá nhân trong 2 báo cáo Phase 05D).
+  - `cd8be4a` (+ cập nhật xác nhận trạng thái push) — `docs(v2): add EduFlow Admin Business Final acceptance report`.
+- **Khác biệt so với `origin/main`:** `15 files changed, 1108 insertions(+), 22 deletions(-)`.
+- **Trạng thái `git push` (Trung thực):** Phiên shell tự động không có sẵn phiên đăng nhập GitHub (`PUSH_EXIT=128: could not read Username for 'https://github.com'`). Chủ dự án chỉ cần chạy đúng 1 lệnh trên terminal VS Code đã đăng nhập GitHub:
+  ```powershell
+  Set-Location D:\ToolNhapDiem\eduflow-web
+  git push -u origin feature/eduflow-v2-subscriptions
+  ```
 - **Rollback Vercel:** Sau khi merge `main`, luôn có thể khôi phục bản cũ trong `< 30 giây` qua **Vercel Dashboard → Deployments → Instant Rollback**.
 
 ---
