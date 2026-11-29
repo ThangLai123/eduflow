@@ -57,8 +57,13 @@ function buildPublicOrderDto(row: Record<string, unknown>) {
     plan_name: snap.plan_name ?? null,
     billing_cycle: row.billing_cycle,
     duration_months: row.duration_months,
+    original_amount_vnd: row.original_amount_vnd ?? row.amount_vnd,
+    discount_amount_vnd: row.discount_amount_vnd ?? 0,
     amount_vnd: row.amount_vnd,
     paid_amount_vnd: row.paid_amount_vnd ?? null,
+    promotion_id: row.promotion_id ?? null,
+    promotion_code: row.promotion_code ?? null,
+    promotion_snapshot: row.promotion_snapshot ?? {},
     currency: row.currency,
     provider: row.provider,
     provider_order_code: row.provider_order_code ?? null,
@@ -237,6 +242,14 @@ serve(async (req: Request) => {
     const billingCycle = typeof body.billingCycle === 'string' ? body.billingCycle.trim() : '';
     const requestType = typeof body.requestType === 'string' ? body.requestType.trim() : 'new';
     const idempotencyKey = typeof body.idempotencyKey === 'string' ? body.idempotencyKey.trim() : '';
+    const promotionCode =
+      typeof body.promotionCode === 'string' && body.promotionCode.trim()
+        ? body.promotionCode.trim().toUpperCase().slice(0, 32)
+        : null;
+    const promotionId =
+      typeof body.promotionId === 'string' && UUID_REGEX.test(body.promotionId.trim())
+        ? body.promotionId.trim()
+        : null;
 
     if (planCode !== 'basic' && planCode !== 'plus') {
       return jsonResponse(
@@ -260,12 +273,21 @@ serve(async (req: Request) => {
       );
     }
 
-    const { data: orderRpcData, error: orderRpcError } = await userClient.rpc('create_subscription_order', {
+    // Chỉ truyền promotionCode/promotionId khi có giá trị (tương thích ngược với DB trước Migration 13).
+    // TUYỆT ĐỐI không tin số tiền hay mức giảm gửi từ frontend — DB tự xác minh & tính giá VND nguyên.
+    const rpcPayload: Record<string, unknown> = {
       p_plan_code: planCode,
       p_billing_cycle: billingCycle,
       p_idempotency_key: idempotencyKey,
       p_request_type: requestType,
-    });
+    };
+    if (promotionCode) rpcPayload.p_promotion_code = promotionCode;
+    if (promotionId) rpcPayload.p_promotion_id = promotionId;
+
+    const { data: orderRpcData, error: orderRpcError } = await userClient.rpc(
+      'create_subscription_order',
+      rpcPayload
+    );
 
     if (orderRpcError) {
       const upper = (orderRpcError.message || '').toUpperCase();
@@ -275,19 +297,41 @@ serve(async (req: Request) => {
           ? 'UPGRADE_POLICY_PENDING'
           : upper.includes('DOWNGRADE_NOT_SUPPORTED')
             ? 'DOWNGRADE_NOT_SUPPORTED'
-            : upper.includes('TEST_ALLOWLIST_LIMIT_REACHED')
-              ? 'RATE_LIMIT_EXCEEDED'
-              : upper.includes('RATE_LIMIT_EXCEEDED')
-                ? 'RATE_LIMIT_EXCEEDED'
-                : upper.includes('IDEMPOTENCY_CONFLICT')
-                  ? 'IDEMPOTENCY_CONFLICT'
-                  : 'ORDER_CREATION_FAILED';
+            : upper.includes('PROMO_NOT_FOUND')
+              ? 'PROMO_NOT_FOUND'
+              : upper.includes('PROMO_EXPIRED')
+                ? 'PROMO_EXPIRED'
+                : upper.includes('PROMO_NOT_STARTED')
+                  ? 'PROMO_NOT_STARTED'
+                  : upper.includes('PROMO_NOT_ACTIVE')
+                    ? 'PROMO_NOT_ACTIVE'
+                    : upper.includes('PROMO_PLAN_MISMATCH')
+                      ? 'PROMO_PLAN_MISMATCH'
+                      : upper.includes('PROMO_CYCLE_MISMATCH')
+                        ? 'PROMO_CYCLE_MISMATCH'
+                        : upper.includes('PROMO_AUDIENCE_INELIGIBLE')
+                          ? 'PROMO_AUDIENCE_INELIGIBLE'
+                          : upper.includes('PROMO_LIMIT_REACHED')
+                            ? 'PROMO_LIMIT_REACHED'
+                            : upper.includes('PROMO_USER_LIMIT_REACHED')
+                              ? 'PROMO_USER_LIMIT_REACHED'
+                              : upper.includes('PROMO_INVALID_FINAL_PRICE')
+                                ? 'PROMO_INVALID_FINAL_PRICE'
+                                : upper.includes('TEST_ALLOWLIST_LIMIT_REACHED')
+                                  ? 'RATE_LIMIT_EXCEEDED'
+                                  : upper.includes('RATE_LIMIT_EXCEEDED')
+                                    ? 'RATE_LIMIT_EXCEEDED'
+                                    : upper.includes('IDEMPOTENCY_CONFLICT')
+                                      ? 'IDEMPOTENCY_CONFLICT'
+                                      : 'ORDER_CREATION_FAILED';
       const status =
-        errorCode === 'PLAN_NOT_PURCHASABLE'
+        errorCode === 'PLAN_NOT_PURCHASABLE' || errorCode === 'PROMO_AUDIENCE_INELIGIBLE'
           ? 403
           : errorCode === 'UPGRADE_POLICY_PENDING' ||
               errorCode === 'DOWNGRADE_NOT_SUPPORTED' ||
-              errorCode === 'IDEMPOTENCY_CONFLICT'
+              errorCode === 'IDEMPOTENCY_CONFLICT' ||
+              errorCode === 'PROMO_LIMIT_REACHED' ||
+              errorCode === 'PROMO_USER_LIMIT_REACHED'
             ? 409
             : errorCode === 'RATE_LIMIT_EXCEEDED'
               ? 429
