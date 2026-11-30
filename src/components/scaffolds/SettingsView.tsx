@@ -20,6 +20,11 @@ import type { EducationLevel, NavTab } from '../../types';
 import { EDUCATION_LEVEL_OPTIONS, getEducationLevelShortLabel } from '../../utils/educationLevelHelper';
 import { getSubjectsForEducationLevel, isValidSubjectForLevel } from '../../utils/subjectHelper';
 import { getPwaState, subscribePwaState, type PwaState } from '../../utils/pwaManager';
+import {
+  getAllowPinchZoomPreference,
+  setAllowPinchZoomPreference,
+  subscribeAllowPinchZoomPreference,
+} from '../../utils/mobileAccessibility';
 import { MySubscriptionPanel } from '../MySubscriptionPanel';
 
 interface SettingsViewProps {
@@ -36,6 +41,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const { user, profile, updateProfile, signOut } = useAuth();
   const { planCode, planName, aiDailyUsed, aiDailyLimit } = useEntitlements();
   const [pwaState, setPwaState] = useState<PwaState>(getPwaState);
+  const [allowPinchZoom, setAllowPinchZoom] = useState<boolean>(getAllowPinchZoomPreference);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [mobileSection, setMobileSection] = useState<'menu' | 'subscription' | 'preferences'>('menu');
 
@@ -46,6 +52,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [roundingStep, setRoundingStep] = useState<string>('0.1');
 
   useEffect(() => subscribePwaState(setPwaState), []);
+  useEffect(() => subscribeAllowPinchZoomPreference(setAllowPinchZoom), []);
+
+  const handleTogglePinchZoom = (next: boolean) => {
+    setAllowPinchZoomPreference(next);
+    setAllowPinchZoom(next);
+  };
 
   useEffect(() => {
     if (profile?.education_level) {
@@ -195,6 +207,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
             </button>
           )}
+
+          <label className="w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer">
+            <span className="flex items-center gap-2.5 min-w-0">
+              <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
+              <span className="min-w-0">
+                <span className="block text-xs font-semibold text-textPrimary">
+                  Cho phép phóng to giao diện (Trợ năng)
+                </span>
+                <span className="block text-[11px] text-textSecondary">
+                  Bật nếu cần phóng to bằng hai ngón tay trong chế độ ứng dụng
+                </span>
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={allowPinchZoom}
+              onChange={(e) => handleTogglePinchZoom(e.target.checked)}
+              className="h-4 w-4 accent-primary shrink-0 cursor-pointer"
+            />
+          </label>
 
           {onNavigate && (
             <button
@@ -417,7 +449,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </select>
               </div>
 
-              <div className="pt-2">
+              <div className="pt-2 space-y-2">
+                <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-border bg-slate-50/60 cursor-pointer">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Smartphone className="h-4 w-4 text-primary shrink-0" />
+                    <div className="min-w-0">
+                      <div className="font-semibold text-textPrimary text-xs">
+                        Cho phép phóng to hai ngón tay (Trợ năng PWA)
+                      </div>
+                      <div className="text-[10px] text-textSecondary">
+                        Mặc định tối ưu ổn định giao diện khi chạy ở chế độ ứng dụng độc lập
+                      </div>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={allowPinchZoom}
+                    onChange={(e) => handleTogglePinchZoom(e.target.checked)}
+                    className="h-4 w-4 accent-primary shrink-0 cursor-pointer"
+                  />
+                </label>
+
                 <div className="flex items-center justify-between p-3 rounded-xl border border-border bg-slate-50/60">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="h-4 w-4 text-emerald-600" />

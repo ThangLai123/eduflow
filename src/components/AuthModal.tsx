@@ -206,7 +206,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       onClick={() => { if (!isLoading) handleClose(); }}
     >
       <div 
-        className="relative w-full max-w-md rounded-2xl bg-surface border border-border shadow-xl p-4 sm:p-6 text-textPrimary max-h-[90vh] max-h-[90dvh] overflow-y-auto"
+        className="ef-modal-card relative w-full max-w-md max-h-[90vh] max-h-[90dvh] rounded-2xl bg-surface border border-border shadow-xl p-4 sm:p-6 text-textPrimary overflow-y-auto ef-scroll-y"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Nút đóng */}

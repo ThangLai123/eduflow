@@ -23,6 +23,10 @@
   --ef-input-h: 2.25rem;
   --ef-topbar-h: 3.375rem;
   --ef-sidebar-w: 14.5rem;
+
+  /* Native Mobile & Tablet Dynamic Viewport Tokens */
+  --ef-vvh: 100dvh;
+  --ef-kb-inset: 0px;
 }
 
 @layer components {
@@ -59,33 +63,47 @@
   }
 
   .ef-btn-primary {
-    @apply min-h-[44px] sm:min-h-0 sm:h-9 px-3.5 rounded-lg bg-primary hover:bg-primary-hover disabled:opacity-50 text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition active:scale-[0.99] cursor-pointer;
+    @apply min-h-[44px] sm:min-h-0 sm:h-9 px-3.5 rounded-lg bg-primary hover:bg-primary-hover disabled:opacity-50 text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition active:scale-[0.98] cursor-pointer;
   }
 
   .ef-btn-secondary {
-    @apply min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 disabled:opacity-45 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer;
+    @apply min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 disabled:opacity-45 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition active:scale-[0.98] cursor-pointer;
   }
 
   .ef-btn-ghost {
-    @apply min-h-[44px] sm:min-h-0 sm:h-8 px-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-40 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer;
+    @apply min-h-[44px] sm:min-h-0 sm:h-8 px-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-40 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition active:scale-[0.98] cursor-pointer;
   }
 
   .ef-btn-icon {
-    @apply min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-8 sm:w-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 disabled:opacity-35 text-slate-600 hover:text-slate-900 inline-flex items-center justify-center transition cursor-pointer;
+    @apply min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-8 sm:w-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 disabled:opacity-35 text-slate-600 hover:text-slate-900 inline-flex items-center justify-center transition active:scale-95 cursor-pointer;
   }
 
   .ef-btn-danger-icon {
-    @apply min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-8 sm:w-8 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 disabled:opacity-35 text-slate-500 hover:text-rose-600 inline-flex items-center justify-center transition cursor-pointer;
+    @apply min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-8 sm:w-8 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 disabled:opacity-35 text-slate-500 hover:text-rose-600 inline-flex items-center justify-center transition active:scale-95 cursor-pointer;
   }
 }
 
+/* ============================================================================
+   NATIVE MOBILE & TABLET VIEWPORT STABILITY (NO RUBBER-BAND HORIZONTAL DRIFT)
+   ============================================================================ */
 html, body {
   margin: 0;
   padding: 0;
   width: 100%;
   min-height: 100vh;
   min-height: 100dvh;
+  overflow-x: clip;
+  overscroll-behavior: none;
+  overscroll-behavior-x: none;
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#root {
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
 }
 
 body {
@@ -96,35 +114,72 @@ body {
   line-height: 1.45;
 }
 
-/* Instant tap response on mobile, removing 300ms tap delay */
-button, a, input, select, textarea {
+/* App Shell bám khít Visual Viewport khi mở/đóng bàn phím trên Android & iPhone */
+.ef-app-shell {
+  height: var(--ef-vvh, 100dvh);
+  min-height: var(--ef-vvh, 100dvh);
+  width: 100%;
+  max-width: 100vw;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* Vùng chrome ứng dụng (Header, Bottom Nav, Rail): chặn double-tap zoom & kéo bôi đen nhầm */
+.ef-app-chrome {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Vùng cuộn dọc độc lập cho nội dung chính (không kéo lệch ngang toàn màn hình) */
+.ef-scroll-y {
+  touch-action: pan-y;
+  overscroll-behavior-y: contain;
+  overscroll-behavior-x: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Vùng bảng dữ liệu nhiều cột: cho phép cuộn ngang & dọc riêng biệt trong khung bảng */
+.overflow-x-auto,
+.ef-table-scroll {
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Phản hồi chạm tức thì, loại bỏ độ trễ 300ms & vô tình double-tap zoom trên nút bấm */
+button,
+a,
+input,
+select,
+textarea,
+label,
+[role="button"] {
   touch-action: manipulation;
 }
 
-/* Prevent iOS Safari auto-zoom on inputs while keeping compact desktop view */
-@media screen and (max-width: 767px) {
-  input[type="text"],
-  input[type="number"],
-  input[type="email"],
-  input[type="search"],
+/* Ngăn Safari iPhone & iPad tự động phóng to khi chọn mọi ô nhập liệu (< 16px) */
+@media screen and (max-width: 767px),
+  screen and (max-width: 1024px) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]),
   select,
   textarea {
     font-size: 16px !important;
   }
 }
 
-/* Momentum scrolling for responsive data tables on mobile */
-.overflow-x-auto {
-  -webkit-overflow-scrolling: touch;
-}
-
-/* Safe-area & Mobile App Shell utilities */
+/* Safe-area utilities cho iPhone Notch / Dynamic Island / Home Indicator & iPad */
 .pt-safe {
   padding-top: env(safe-area-inset-top, 0px);
 }
 
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.px-safe {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
 }
 
 .pb-mobile-nav {
@@ -135,6 +190,48 @@ button, a, input, select, textarea {
   .pb-mobile-nav {
     padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);
   }
+}
+
+/* Modal & Dialog thích ứng khi bàn phím điện thoại mở */
+.ef-modal-card {
+  max-height: calc(var(--ef-vvh, 100dvh) - 1.5rem);
+}
+
+/* Hiệu ứng chuyển màn hình nhẹ nhàng kiểu Native App */
+@keyframes efFadeSlideIn {
+  from {
+    opacity: 0.72;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ef-view-enter {
+  animation: efFadeSlideIn 140ms ease-out;
+}
+
+/* Tôn trọng cài đặt Giảm chuyển động (Accessibility: prefers-reduced-motion) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Ẩn thanh cuộn phụ gọn gàng nhưng vẫn giữ thao tác cuộn mượt */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Custom subtle scrollbar */

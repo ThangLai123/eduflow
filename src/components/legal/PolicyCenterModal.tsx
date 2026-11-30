@@ -252,7 +252,7 @@ export const PolicyCenterModal: React.FC<PolicyCenterModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-4xl max-h-[88dvh] rounded-xl bg-surface border border-border shadow-2xl flex flex-col overflow-hidden"
+        className="ef-modal-card w-full max-w-4xl rounded-xl bg-surface border border-border shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2 bg-slate-50">

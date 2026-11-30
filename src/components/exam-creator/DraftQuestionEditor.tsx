@@ -240,6 +240,7 @@ export const DraftQuestionEditor: React.FC<DraftQuestionEditorProps> = ({
             <label className="font-bold text-slate-700 block">Điểm của câu</label>
             <input
               type="number"
+              inputMode="decimal"
               step={0.25}
               min={0.25}
               max={10}
@@ -426,6 +427,7 @@ export const DraftQuestionEditor: React.FC<DraftQuestionEditorProps> = ({
                   />
                   <input
                     type="number"
+              inputMode="decimal"
                     step={0.25}
                     min={0}
                     value={c.points}

@@ -667,6 +667,7 @@ export const AILessonPlanWorkflowView: React.FC<AILessonPlanWorkflowViewProps> =
               <label className="font-bold text-slate-700">Thời gian làm bài (phút):</label>
               <input
                 type="number"
+                inputMode="numeric"
                 min={5}
                 max={180}
                 value={durationMinutes}
@@ -679,6 +680,7 @@ export const AILessonPlanWorkflowView: React.FC<AILessonPlanWorkflowViewProps> =
               <label className="font-bold text-slate-700">Số lượng câu hỏi mong muốn:</label>
               <input
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={50}
                 value={desiredQuestions}
@@ -691,6 +693,7 @@ export const AILessonPlanWorkflowView: React.FC<AILessonPlanWorkflowViewProps> =
               <label className="font-bold text-slate-700">Tổng điểm mong muốn:</label>
               <input
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={100}
                 value={targetTotalScore}
@@ -745,6 +748,7 @@ export const AILessonPlanWorkflowView: React.FC<AILessonPlanWorkflowViewProps> =
                   <span className="text-[11px] text-textSecondary block mb-1">Nhận biết (%)</span>
                   <input
                     type="number"
+                inputMode="numeric"
                     min={0}
                     max={100}
                     value={distribution.recognition}
@@ -756,6 +760,7 @@ export const AILessonPlanWorkflowView: React.FC<AILessonPlanWorkflowViewProps> =
                   <span className="text-[11px] text-textSecondary block mb-1">Thông hiểu (%)</span>
                   <input
                     type="number"
+                inputMode="numeric"
                     min={0}
                     max={100}
                     value={distribution.understanding}
@@ -767,6 +772,7 @@ export const AILessonPlanWorkflowView: React.FC<AILessonPlanWorkflowViewProps> =
                   <span className="text-[11px] text-textSecondary block mb-1">Vận dụng (%)</span>
                   <input
                     type="number"
+                inputMode="numeric"
                     min={0}
                     max={100}
                     value={distribution.application}
@@ -778,6 +784,7 @@ export const AILessonPlanWorkflowView: React.FC<AILessonPlanWorkflowViewProps> =
                   <span className="text-[11px] text-textSecondary block mb-1">Vận dụng cao (%)</span>
                   <input
                     type="number"
+                inputMode="numeric"
                     min={0}
                     max={100}
                     value={distribution.advancedApplication}

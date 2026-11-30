@@ -99,7 +99,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
     .toUpperCase();
 
   return (
-    <header className="md:hidden sticky top-0 z-30 w-full bg-surface/95 backdrop-blur-md border-b border-border pt-[env(safe-area-inset-top,0px)] shrink-0">
+    <header className="ef-app-chrome md:hidden sticky top-0 z-30 w-full bg-surface/95 backdrop-blur-md border-b border-border pt-[env(safe-area-inset-top,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] shrink-0">
       <div className="h-[52px] px-2.5 flex items-center justify-between gap-2">
         {/* Left: Back button or EduFlow icon + compact screen title */}
         <div className="flex items-center gap-2 min-w-0">

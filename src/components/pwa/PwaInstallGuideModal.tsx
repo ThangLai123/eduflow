@@ -59,7 +59,7 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-t-2xl sm:rounded-2xl border border-border bg-surface shadow-2xl overflow-hidden max-h-[88dvh] flex flex-col"
+        className="ef-modal-card w-full max-w-md rounded-t-2xl sm:rounded-2xl border border-border bg-surface shadow-2xl overflow-hidden flex flex-col"
       >
         <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-border">
           <div className="flex items-center gap-2.5 min-w-0">

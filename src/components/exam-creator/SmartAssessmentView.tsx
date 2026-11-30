@@ -861,6 +861,7 @@ export const SmartAssessmentView: React.FC<SmartAssessmentViewProps> = ({
             <label className="block text-xs font-semibold text-slate-600 mb-1">Số câu hỏi</label>
             <input
               type="number"
+              inputMode="numeric"
               min={1}
               max={ASSESSMENT_MAX_QUESTIONS}
               value={totalQuestionsDraft ?? String(config.totalQuestions)}
@@ -880,6 +881,7 @@ export const SmartAssessmentView: React.FC<SmartAssessmentViewProps> = ({
             <label className="block text-xs font-semibold text-slate-600 mb-1">Thời gian (phút)</label>
             <input
               type="number"
+              inputMode="numeric"
               min={5}
               max={180}
               value={durationDraft ?? String(config.durationMinutes)}
@@ -899,6 +901,7 @@ export const SmartAssessmentView: React.FC<SmartAssessmentViewProps> = ({
             <label className="block text-xs font-semibold text-slate-600 mb-1">Tổng điểm</label>
             <input
               type="number"
+              inputMode="numeric"
               min={1}
               max={100}
               step={0.5}
@@ -973,6 +976,7 @@ export const SmartAssessmentView: React.FC<SmartAssessmentViewProps> = ({
               <label className="block text-xs font-semibold text-emerald-700 mb-1">Nhận biết (câu)</label>
               <input
                 type="number"
+              inputMode="numeric"
                 min={0}
                 value={config.cognitiveCounts.recognition}
                 onChange={(e) =>
@@ -988,6 +992,7 @@ export const SmartAssessmentView: React.FC<SmartAssessmentViewProps> = ({
               <label className="block text-xs font-semibold text-sky-700 mb-1">Thông hiểu (câu)</label>
               <input
                 type="number"
+              inputMode="numeric"
                 min={0}
                 value={config.cognitiveCounts.understanding}
                 onChange={(e) =>
@@ -1006,6 +1011,7 @@ export const SmartAssessmentView: React.FC<SmartAssessmentViewProps> = ({
               <label className="block text-xs font-semibold text-amber-800 mb-1">Vận dụng (câu)</label>
               <input
                 type="number"
+              inputMode="numeric"
                 min={0}
                 value={config.cognitiveCounts.application}
                 onChange={(e) =>
@@ -1026,6 +1032,7 @@ export const SmartAssessmentView: React.FC<SmartAssessmentViewProps> = ({
               <label className="block text-xs font-semibold text-emerald-700 mb-1">Nhận biết (%)</label>
               <input
                 type="number"
+              inputMode="numeric"
                 min={0}
                 max={100}
                 value={config.cognitivePercentages.recognition}
@@ -1045,6 +1052,7 @@ export const SmartAssessmentView: React.FC<SmartAssessmentViewProps> = ({
               <label className="block text-xs font-semibold text-sky-700 mb-1">Thông hiểu (%)</label>
               <input
                 type="number"
+              inputMode="numeric"
                 min={0}
                 max={100}
                 value={config.cognitivePercentages.understanding}
@@ -1064,6 +1072,7 @@ export const SmartAssessmentView: React.FC<SmartAssessmentViewProps> = ({
               <label className="block text-xs font-semibold text-amber-800 mb-1">Vận dụng (%)</label>
               <input
                 type="number"
+              inputMode="numeric"
                 min={0}
                 max={100}
                 value={config.cognitivePercentages.application}
@@ -1147,6 +1156,7 @@ export const SmartAssessmentView: React.FC<SmartAssessmentViewProps> = ({
                 </select>
                 <input
                   type="number"
+              inputMode="numeric"
                   min={0}
                   value={row.recognitionCount}
                   onChange={(e) =>
@@ -1163,6 +1173,7 @@ export const SmartAssessmentView: React.FC<SmartAssessmentViewProps> = ({
                 />
                 <input
                   type="number"
+              inputMode="numeric"
                   min={0}
                   value={row.understandingCount}
                   onChange={(e) =>
@@ -1179,6 +1190,7 @@ export const SmartAssessmentView: React.FC<SmartAssessmentViewProps> = ({
                 />
                 <input
                   type="number"
+              inputMode="numeric"
                   min={0}
                   value={row.applicationCount}
                   onChange={(e) =>
@@ -1195,6 +1207,7 @@ export const SmartAssessmentView: React.FC<SmartAssessmentViewProps> = ({
                 />
                 <input
                   type="number"
+              inputMode="numeric"
                   min={0.25}
                   max={10}
                   step={0.25}

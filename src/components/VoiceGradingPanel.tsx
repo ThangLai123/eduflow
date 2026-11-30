@@ -665,7 +665,7 @@ export const VoiceGradingPanel: React.FC<VoiceGradingPanelProps> = ({
                             onChange={(e) => handleUpdatePreviewScore(row.id, e.target.value)}
                             placeholder="0 - 10"
                             maxLength={5}
-                            className={`w-16 h-7 text-center font-bold rounded border px-1 text-[13px] focus:bg-white focus:outline-none transition mx-auto block ${
+                            className={`w-16 min-h-[40px] sm:min-h-0 sm:h-7 text-center font-bold rounded border px-1 text-[13px] focus:bg-white focus:outline-none transition mx-auto block ${
                               isError
                                 ? 'border-rose-400 bg-rose-50 text-rose-700'
                                 : 'border-border bg-background text-primary focus:border-primary'

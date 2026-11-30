@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState, useEffect, useCallback, useMemo } from 'react';
+import { Suspense, lazy, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   BookOpen,
   FileCheck2,
@@ -144,6 +144,8 @@ function MainLayout() {
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const { isVirtualKeyboardOpen } = useMobileViewport();
+  const [tabHistory, setTabHistory] = useState<NavTab[]>([]);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
 
   // Tự động đánh dấu nhóm tab đã truy cập để lazy-load lần đầu rồi giữ nguyên state khi chuyển qua lại
   useEffect(() => {
@@ -247,17 +249,85 @@ function MainLayout() {
     setCurrentTab('lesson_plans');
   };
 
-  const handleSelectTab = useCallback((tab: NavTab) => {
+  const handleSelectTab = useCallback((tab: NavTab, options?: { fromHistoryBack?: boolean }) => {
+    const resolvedTab: NavTab =
+      tab === 'question_bank' || tab === 'saved_exams' ? 'exam_grading' : tab;
+
     if (tab === 'question_bank') {
       setExamSection('question_bank');
-      setCurrentTab('exam_grading');
     } else if (tab === 'saved_exams') {
       setExamSection('saved_exams');
-      setCurrentTab('exam_grading');
-    } else {
-      setCurrentTab(tab);
     }
+
+    setCurrentTab((prev) => {
+      if (prev === resolvedTab) return prev;
+      if (!options?.fromHistoryBack) {
+        setTabHistory((hist) => [...hist.slice(-19), prev]);
+        try {
+          window.history.pushState({ eduflowTab: resolvedTab }, '');
+        } catch {
+          // Ignore restricted history API in embedded preview contexts
+        }
+      }
+      return resolvedTab;
+    });
+
+    // Cuộn nhẹ về đầu khung nội dung khi đổi tab (giữ nguyên toàn bộ state & bản nháp đã mount)
+    mainScrollRef.current?.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
+
+  const handleGoBackMobile = useCallback(() => {
+    if (mobileHubSheet) {
+      setMobileHubSheet(null);
+      return;
+    }
+    if (isPwaInstallOpen) {
+      setIsPwaInstallOpen(false);
+      return;
+    }
+    if (isProfileOpen) {
+      setIsProfileOpen(false);
+      return;
+    }
+    if (tabHistory.length > 0) {
+      const prevTab = tabHistory[tabHistory.length - 1];
+      setTabHistory((hist) => hist.slice(0, -1));
+      handleSelectTab(prevTab, { fromHistoryBack: true });
+      return;
+    }
+    handleSelectTab('overview', { fromHistoryBack: true });
+  }, [mobileHubSheet, isPwaInstallOpen, isProfileOpen, tabHistory, handleSelectTab]);
+
+  // Hỗ trợ nút Back vật lý / cử chỉ vuốt Back trên Android & trình duyệt mà không thoát ứng dụng bất ngờ
+  useEffect(() => {
+    if (!user) return;
+    const onPopState = () => {
+      if (mobileHubSheet) {
+        setMobileHubSheet(null);
+        return;
+      }
+      if (isPwaInstallOpen) {
+        setIsPwaInstallOpen(false);
+        return;
+      }
+      if (isProfileOpen) {
+        setIsProfileOpen(false);
+        return;
+      }
+      if (isMobileMenuOpen) {
+        setIsMobileMenuOpen(false);
+        return;
+      }
+      setTabHistory((hist) => {
+        if (hist.length === 0) return hist;
+        const prev = hist[hist.length - 1];
+        setCurrentTab(prev);
+        return hist.slice(0, -1);
+      });
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [user, mobileHubSheet, isPwaInstallOpen, isProfileOpen, isMobileMenuOpen]);
 
   // Xử lý khi chọn lớp để chuyển sang chấm bài
   const handleSelectClassForGrading = (cls: ClassItem) => {
@@ -390,8 +460,8 @@ function MainLayout() {
 
   // Khi đã đăng nhập thành công: Mở không gian làm việc Dashboard & các phân hệ giáo viên
   return (
-    <div className="flex h-[100dvh] w-full min-h-[100dvh] overflow-hidden bg-background text-textPrimary font-sans">
-      {/* 1. Sidebar bên trái (Desktop & Tablet drawer; Mobile dùng MobileBottomNavigation) */}
+    <div className="ef-app-shell flex h-[100dvh] bg-background text-textPrimary font-sans">
+      {/* 1. Sidebar bên trái (Mobile drawer / Tablet Navigation Rail 68px / Desktop Sidebar 228px) */}
       <AppSidebar
         currentTab={currentTab}
         onSelectTab={(tab) => {
@@ -416,8 +486,8 @@ function MainLayout() {
             currentTab={currentTab}
             onSelectTab={handleSelectTab}
             onOpenProfile={() => setIsProfileOpen(true)}
-            canGoBack={isSecondaryMobileTab}
-            onBack={() => handleSelectTab('overview')}
+            canGoBack={isSecondaryMobileTab || tabHistory.length > 0}
+            onBack={handleGoBackMobile}
           />
         )}
 
@@ -432,7 +502,8 @@ function MainLayout() {
 
         {/* Viewport nội dung trung tâm: Lazy-load lần đầu & giữ nguyên state khi chuyển đổi module */}
         <main
-          className={`flex-1 overflow-y-auto p-2.5 sm:p-3.5 md:p-4 no-scrollbar ${
+          ref={mainScrollRef}
+          className={`ef-scroll-y flex-1 overflow-y-auto overflow-x-clip p-2.5 sm:p-3.5 md:p-4 pr-[calc(env(safe-area-inset-right,0px)+0.625rem)] md:pr-[calc(env(safe-area-inset-right,0px)+1rem)] no-scrollbar ${
             hideMobileBottomNav
               ? 'pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]'
               : 'pb-[calc(env(safe-area-inset-bottom,0px)+4.75rem)] md:pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]'

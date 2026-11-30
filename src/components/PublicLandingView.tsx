@@ -107,11 +107,11 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#F8FAFC] text-textPrimary flex flex-col font-sans selection:bg-primary-light selection:text-primary">
+    <div className="min-h-[100dvh] w-full overflow-x-clip bg-[#F8FAFC] text-textPrimary flex flex-col font-sans selection:bg-primary-light selection:text-primary">
       {/* ========================================================================= */}
       {/* 1. HEADER CÔNG KHAI (CHỈ GIỮ LOGO, NÚT ĐĂNG NHẬP VÀ ĐĂNG KÝ)              */}
       {/* ========================================================================= */}
-      <header className="sticky top-0 z-40 w-full border-b border-border bg-surface/95 backdrop-blur-md">
+      <header className="ef-app-chrome sticky top-0 z-40 w-full border-b border-border bg-surface/95 backdrop-blur-md pt-[env(safe-area-inset-top,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-4">
           {/* Logo EduFlow bên trái (chiều cao 36-44px, bấm quay về đầu trang chủ) */}
           <div 

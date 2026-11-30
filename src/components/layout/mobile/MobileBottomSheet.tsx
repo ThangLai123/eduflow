@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
 interface MobileBottomSheetProps {
@@ -16,8 +16,10 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   title,
   subtitle,
   children,
-  maxHeightClass = 'max-h-[82dvh]',
+  maxHeightClass = 'max-h-[calc(var(--ef-vvh,100dvh)-3rem)]',
 }) => {
+  const dragStartYRef = useRef<number | null>(null);
+
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -28,6 +30,19 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
+
+  const handleTouchStartDrag = (e: React.TouchEvent) => {
+    dragStartYRef.current = e.touches[0]?.clientY ?? null;
+  };
+
+  const handleTouchEndDrag = (e: React.TouchEvent) => {
+    if (dragStartYRef.current === null) return;
+    const endY = e.changedTouches[0]?.clientY ?? dragStartYRef.current;
+    if (endY - dragStartYRef.current > 60) {
+      onClose();
+    }
+    dragStartYRef.current = null;
+  };
 
   return (
     <div
@@ -41,8 +56,12 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
         onClick={(e) => e.stopPropagation()}
         className={`w-full max-w-lg rounded-t-2xl bg-surface border-t border-x border-border shadow-2xl flex flex-col overflow-hidden ${maxHeightClass} animate-in slide-in-from-bottom-4 duration-200`}
       >
-        {/* Drag handle */}
-        <div className="flex justify-center pt-2.5 pb-1 shrink-0">
+        {/* Drag handle (vuốt xuống để đóng kiểu native app) */}
+        <div
+          className="ef-app-chrome flex justify-center pt-2.5 pb-1.5 shrink-0 cursor-grab"
+          onTouchStart={handleTouchStartDrag}
+          onTouchEnd={handleTouchEndDrag}
+        >
           <div className="h-1 w-10 rounded-full bg-slate-300" />
         </div>
 

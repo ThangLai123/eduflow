@@ -405,7 +405,7 @@ export const SavedExamsLibrary: React.FC<SavedExamsLibraryProps> = ({
           ))}
         </div>
 
-        <div className="relative flex-1 min-w-[200px]">
+        <div className="relative flex-1 min-w-0 sm:min-w-[200px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-textSecondary pointer-events-none" />
           <input
             type="text"
