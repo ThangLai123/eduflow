@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { X, Lock, Mail, User, BookOpen, Building, AlertCircle, CheckCircle2, KeyRound, GraduationCap, Eye, EyeOff } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { X, Lock, Mail, User, BookOpen, Building, AlertCircle, CheckCircle2, KeyRound, GraduationCap, Eye, EyeOff, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { EducationLevel } from '../types';
 import { EDUCATION_LEVEL_OPTIONS, getEducationLevelShortLabel } from '../utils/educationLevelHelper';
 import { getSubjectsForEducationLevel, isValidSubjectForLevel } from '../utils/subjectHelper';
+import { ensureServerSignedDeviceToken, getPublicTrialOffer, type PublicTrialOffer } from '../services/trialService';
+import { TurnstileWidget, getTurnstileSiteKey } from './subscription/TurnstileWidget';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -34,13 +36,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetSignal, setCaptchaResetSignal] = useState(0);
+  const [trialOffer, setTrialOffer] = useState<PublicTrialOffer>({
+    enabled: true,
+    durationHours: 24,
+    aiQuotaLimit: 10,
+    requireTurnstile: false,
+  });
 
-  // Cập nhật mode khi modal mở hoặc initialMode thay đổi
+  const handleCaptchaVerify = useCallback((token: string | null) => {
+    setCaptchaToken(token);
+  }, []);
+
+  // Cập nhật mode khi modal mở hoặc initialMode thay đổi & chuẩn bị device token ký server
   useEffect(() => {
     if (isOpen) {
       setMode(initialMode);
       setErrorMessage(null);
       setSuccessMessage(null);
+      setCaptchaToken(null);
+      void ensureServerSignedDeviceToken();
+      void getPublicTrialOffer().then((offer) => setTrialOffer(offer));
     }
   }, [isOpen, initialMode]);
 
@@ -95,8 +112,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         return;
       }
       setIsLoading(true);
-      const res = await resetPassword(email.trim());
+      const res = await resetPassword(email.trim(), captchaToken);
       setIsLoading(false);
+      setCaptchaResetSignal((v) => v + 1);
       if (res.success) {
         setSuccessMessage('Đã gửi liên kết khôi phục mật khẩu vào email của bạn. Vui lòng kiểm tra hòm thư!');
       } else {
@@ -133,6 +151,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setErrorMessage('Xác nhận mật khẩu không trùng khớp.');
         return;
       }
+      if (getTurnstileSiteKey() && !captchaToken) {
+        setErrorMessage('Vui lòng hoàn tất bước xác minh bảo mật trước khi đăng ký.');
+        return;
+      }
 
       setIsLoading(true);
       // Tiểu học không lưu môn giảng dạy (subject rỗng)
@@ -143,15 +165,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         fullName.trim(),
         schoolName.trim(),
         finalSubject,
-        educationLevel
+        educationLevel,
+        captchaToken
       );
       setIsLoading(false);
+      setCaptchaResetSignal((v) => v + 1);
 
       if (res.success) {
-        setSuccessMessage('Đăng ký thành công! Vui lòng kiểm tra email để xác nhận tài khoản nếu hệ thống yêu cầu.');
+        setSuccessMessage('Đăng ký thành công! Vui lòng kiểm tra email để xác nhận tài khoản và kích hoạt trải nghiệm PLUS miễn phí 24 giờ (nếu đủ điều kiện).');
         setTimeout(() => {
           handleClose();
-        }, 1500);
+        }, 2000);
       } else {
         setErrorMessage(res.error || 'Đăng ký không thành công.');
       }
@@ -165,8 +189,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
 
     setIsLoading(true);
-    const res = await signIn(email.trim(), password);
+    const res = await signIn(email.trim(), password, captchaToken);
     setIsLoading(false);
+    setCaptchaResetSignal((v) => v + 1);
 
     if (res.success) {
       handleClose();
@@ -259,6 +284,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             >
               Đăng ký mới
             </button>
+          </div>
+        )}
+
+        {/* Thông báo ngắn gọn về trải nghiệm PLUS miễn phí 24 giờ trên tab Đăng ký */}
+        {mode === 'register' && (
+          <div className="mb-3 rounded-xl border border-indigo-200/80 bg-indigo-50/70 p-2.5 text-[11px] text-indigo-950 flex items-start gap-2">
+            <Sparkles className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+            <div className="space-y-0.5 leading-snug">
+              <p className="font-semibold text-indigo-950">
+                Trải nghiệm PLUS miễn phí {trialOffer.durationHours} giờ dành cho tài khoản mới đủ điều kiện.
+              </p>
+              <p className="text-indigo-800/90">
+                Không cần thanh toán trước. Không tự động gia hạn. Hạn mức {trialOffer.aiQuotaLimit} lượt AI sau khi xác minh email.
+              </p>
+            </div>
           </div>
         )}
 
@@ -489,6 +529,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               )}
             </>
           )}
+
+          <TurnstileWidget onVerify={handleCaptchaVerify} resetSignal={captchaResetSignal} />
 
           <div className="pt-2">
             <button

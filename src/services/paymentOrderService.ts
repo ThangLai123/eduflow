@@ -11,8 +11,11 @@ import type {
   PaymentProviderCode,
   PaymentReconciliationStatus,
   PaymentRefundStatus,
+  PaymentTransactionType,
   PendingCheckoutSelection,
   SubscriptionRequestType,
+  UpgradeProrationSegment,
+  UpgradeQuoteResult,
 } from '../types/paymentOrder';
 
 // ==============================================================================
@@ -35,6 +38,12 @@ export type PaymentOrderErrorCode =
   | 'PLAN_NOT_PURCHASABLE'
   | 'UPGRADE_POLICY_PENDING'
   | 'DOWNGRADE_NOT_SUPPORTED'
+  | 'FREE_DOWNGRADE_NOT_SUPPORTED'
+  | 'CREDIT_EXCEEDS_TARGET'
+  | 'ZERO_AMOUNT_UPGRADE'
+  | 'BELOW_PAYOS_MIN'
+  | 'PENDING_CONFLICTING_ORDER'
+  | 'UNRECONCILED_PAYMENT_HISTORY'
   | 'PAYMENTS_DISABLED'
   | 'PAYMENT_CONFIG_MISSING'
   | 'ORDER_EXPIRED'
@@ -356,6 +365,36 @@ export function mapRpcOrderRow(row: Record<string, unknown>): PaymentOrderRecord
     planName: String(row.plan_name || snap.plan_name || `EduFlow ${planCode.toUpperCase()}`),
     billingCycle,
     durationMonths,
+    transactionType: (
+      row.transaction_type === 'upgrade' || row.transaction_type === 'renewal' || row.transaction_type === 'new'
+        ? row.transaction_type
+        : snap.transaction_type === 'upgrade' || snap.transaction_type === 'renewal'
+          ? snap.transaction_type
+          : 'new'
+    ) as PaymentTransactionType,
+    sourcePlanCode:
+      row.source_plan_code === 'free' || row.source_plan_code === 'basic' || row.source_plan_code === 'plus'
+        ? (row.source_plan_code as SubscriptionPlanCode)
+        : null,
+    sourceExpiresAt: typeof row.source_expires_at === 'string' ? row.source_expires_at : null,
+    originalAmountVnd:
+      row.original_amount_vnd !== undefined && row.original_amount_vnd !== null
+        ? Math.round(Number(row.original_amount_vnd))
+        : amountVnd,
+    discountAmountVnd:
+      row.discount_amount_vnd !== undefined && row.discount_amount_vnd !== null
+        ? Math.round(Number(row.discount_amount_vnd))
+        : 0,
+    prorationCreditVnd:
+      row.proration_credit_vnd !== undefined && row.proration_credit_vnd !== null
+        ? Math.round(Number(row.proration_credit_vnd))
+        : 0,
+    promotionId: typeof row.promotion_id === 'string' ? row.promotion_id : null,
+    promotionCode: typeof row.promotion_code === 'string' ? row.promotion_code : null,
+    prorationSnapshot:
+      typeof row.proration_snapshot === 'object' && row.proration_snapshot !== null
+        ? (row.proration_snapshot as Record<string, unknown>)
+        : null,
     amountVnd,
     paidAmountVnd:
       row.paid_amount_vnd !== undefined && row.paid_amount_vnd !== null
@@ -435,18 +474,52 @@ function classifyRpcError(message: string): { code: PaymentOrderErrorCode; frien
         'Hệ thống hiện chưa mở thanh toán thương mại cho gói này. Đơn hàng chỉ tạo chính thức khi EduFlow hoàn tất mở bán.',
     };
   }
+  if (upper.includes('CREDIT_EXCEEDS_TARGET') || upper.includes('ZERO_AMOUNT_UPGRADE')) {
+    return {
+      code: upper.includes('CREDIT_EXCEEDS_TARGET') ? 'CREDIT_EXCEEDS_TARGET' : 'ZERO_AMOUNT_UPGRADE',
+      friendly:
+        'Giá trị gói BASIC còn lại lớn hơn hoặc bằng chu kỳ PLUS đã chọn. Vui lòng chọn chu kỳ PLUS dài hơn (3 tháng hoặc 1 năm) để sử dụng trọn vẹn giá trị đã thanh toán.',
+    };
+  }
+  if (upper.includes('BELOW_PAYOS_MIN')) {
+    return {
+      code: 'BELOW_PAYOS_MIN',
+      friendly:
+        'Số tiền thanh toán sau khấu trừ nhỏ hơn mức tối thiểu của cổng thanh toán (2.000đ). Vui lòng chọn chu kỳ PLUS dài hơn hoặc liên hệ hỗ trợ EduFlow.',
+    };
+  }
+  if (upper.includes('PENDING_CONFLICTING_ORDER')) {
+    return {
+      code: 'PENDING_CONFLICTING_ORDER',
+      friendly:
+        'Bạn đang có một đơn nâng cấp hoặc gia hạn chờ thanh toán. Vui lòng hoàn tất hoặc hủy đơn cũ trước khi tạo đơn mới.',
+    };
+  }
+  if (upper.includes('UNRECONCILED_PAYMENT_HISTORY')) {
+    return {
+      code: 'UNRECONCILED_PAYMENT_HISTORY',
+      friendly:
+        'Không tìm thấy đủ lịch sử thanh toán của gói BASIC hiện tại để tự động khấu trừ. Vui lòng liên hệ hỗ trợ EduFlow để đối soát.',
+    };
+  }
+  if (upper.includes('FREE_DOWNGRADE_NOT_SUPPORTED')) {
+    return {
+      code: 'FREE_DOWNGRADE_NOT_SUPPORTED',
+      friendly:
+        'Không hỗ trợ hủy gói trả phí đang hiệu lực để chuyển về FREE giữa kỳ. Khi gói hết hạn, tài khoản sẽ tự động chuyển về FREE.',
+    };
+  }
   if (upper.includes('UPGRADE_POLICY_PENDING')) {
     return {
       code: 'UPGRADE_POLICY_PENDING',
       friendly:
-        'Chính sách nâng cấp giữa kỳ từ BASIC lên PLUS đang chờ phê duyệt, chưa hỗ trợ tự thu tiền nâng cấp.',
+        'Máy chủ cơ sở dữ liệu chưa cập nhật chức năng nâng cấp gói giữa kỳ. Vui lòng thử lại sau khi hoàn tất cập nhật hệ thống.',
     };
   }
   if (upper.includes('DOWNGRADE_NOT_SUPPORTED')) {
     return {
       code: 'DOWNGRADE_NOT_SUPPORTED',
-      friendly:
-        'Tài khoản đang dùng gói PLUS còn hiệu lực. Vui lòng chờ hết hạn PLUS trước khi đăng ký BASIC để bảo toàn thời gian đã mua.',
+      friendly: 'Bạn có thể đăng ký BASIC sau khi gói PLUS hết hạn.',
     };
   }
   if (upper.includes('IDEMPOTENCY_CONFLICT')) {
@@ -522,6 +595,118 @@ async function getVerifiedClient(
   }
 
   return { ok: true, client: db, userId: session.user.id };
+}
+
+/**
+ * Gọi RPC máy chủ `public.get_my_upgrade_quote` để lấy báo giá đăng ký / gia hạn / nâng cấp
+ * kèm giá trị khấu trừ BASIC còn lại và ưu đãi hợp lệ (100% tính phía máy chủ).
+ */
+export async function getMyUpgradeQuote(
+  params: {
+    targetPlanCode: SubscriptionPlanCode;
+    billingCycle: BillingCycle;
+    promotionCode?: string | null;
+  },
+  customClient?: SupabaseClient | null
+): Promise<PaymentOrderServiceResult<UpgradeQuoteResult>> {
+  const auth = await getVerifiedClient(customClient);
+  if (!auth.ok) return auth;
+
+  try {
+    const { data, error } = await auth.client.rpc('get_my_upgrade_quote', {
+      p_target_plan_code: params.targetPlanCode,
+      p_billing_cycle: params.billingCycle,
+      p_promotion_code: params.promotionCode?.trim() ? params.promotionCode.trim().toUpperCase() : null,
+    });
+
+    if (error) {
+      const classified = classifyRpcError(error.message || '');
+      return { ok: false, errorCode: classified.code, message: classified.friendly };
+    }
+
+    const r = (typeof data === 'object' && data !== null ? data : {}) as Record<string, unknown>;
+    const suggested = Array.isArray(r.suggested_billing_cycles)
+      ? r.suggested_billing_cycles.filter(
+          (c): c is BillingCycle => c === 'monthly' || c === 'quarterly' || c === 'yearly'
+        )
+      : [];
+
+    return {
+      ok: true,
+      data: {
+        ok: Boolean(r.ok),
+        eligible: Boolean(r.eligible),
+        actionType:
+          r.action_type === 'upgrade' ||
+          r.action_type === 'renewal' ||
+          r.action_type === 'blocked'
+            ? r.action_type
+            : 'new',
+        blockCode: typeof r.block_code === 'string' ? r.block_code : null,
+        message: typeof r.message === 'string' ? r.message : null,
+        suggestedBillingCycles: suggested,
+        hasPendingConflict: Boolean(r.has_pending_conflict),
+        currentPlanCode:
+          r.current_plan_code === 'basic' || r.current_plan_code === 'plus'
+            ? r.current_plan_code
+            : 'free',
+        currentPlanName: String(r.current_plan_name || 'EduFlow FREE'),
+        currentSubscriptionId:
+          typeof r.current_subscription_id === 'string' ? r.current_subscription_id : null,
+        currentSubscriptionSource: String(r.current_subscription_source || 'default_free'),
+        currentSubscriptionVersion:
+          typeof r.current_subscription_version === 'number'
+            ? r.current_subscription_version
+            : null,
+        currentExpiresAt: typeof r.current_expires_at === 'string' ? r.current_expires_at : null,
+        remainingSeconds: Number(r.remaining_seconds) || 0,
+        hasActiveOverride: Boolean(r.has_active_override),
+        overridePlanCode:
+          r.override_plan_code === 'basic' || r.override_plan_code === 'plus'
+            ? r.override_plan_code
+            : null,
+        overrideExpiresAt: typeof r.override_expires_at === 'string' ? r.override_expires_at : null,
+        targetPlanCode:
+          r.target_plan_code === 'basic' || r.target_plan_code === 'plus'
+            ? r.target_plan_code
+            : params.targetPlanCode,
+        targetPlanName: String(r.target_plan_name || `EduFlow ${params.targetPlanCode.toUpperCase()}`),
+        billingCycle: params.billingCycle,
+        durationMonths: Number(r.duration_months) || (params.billingCycle === 'monthly' ? 1 : params.billingCycle === 'quarterly' ? 3 : 12),
+        basePriceVnd: Math.round(Number(r.base_price_vnd) || 0),
+        promoApplied: Boolean(r.promo_applied),
+        promotionId: typeof r.promotion_id === 'string' ? r.promotion_id : null,
+        promotionName: typeof r.promotion_name === 'string' ? r.promotion_name : null,
+        promotionCode: typeof r.promotion_code === 'string' ? r.promotion_code : null,
+        promoDiscountVnd: Math.round(Number(r.promo_discount_vnd) || 0),
+        promoErrorCode: typeof r.promo_error_code === 'string' ? r.promo_error_code : null,
+        promoErrorMessage: typeof r.promo_error_message === 'string' ? r.promo_error_message : null,
+        priceAfterPromoVnd: Math.round(Number(r.price_after_promo_vnd) || 0),
+        prorationCreditVnd: Math.round(Number(r.proration_credit_vnd) || 0),
+        unusedExcessCreditVnd: Math.round(Number(r.unused_excess_credit_vnd) || 0),
+        rawNetVnd: Math.round(Number(r.raw_net_vnd) || 0),
+        finalAmountVnd: Math.round(Number(r.final_amount_vnd) || 0),
+        projectedStartedAt: typeof r.projected_started_at === 'string' ? r.projected_started_at : null,
+        projectedExpiresAt: typeof r.projected_expires_at === 'string' ? r.projected_expires_at : null,
+        quotedAt: typeof r.quoted_at === 'string' ? r.quoted_at : null,
+        quoteValidUntil: typeof r.quote_valid_until === 'string' ? r.quote_valid_until : null,
+        sourceOrderIds: Array.isArray(r.source_order_ids)
+          ? r.source_order_ids.map((x) => String(x))
+          : [],
+        segmentsBreakdown: Array.isArray(r.segments_breakdown)
+          ? (r.segments_breakdown as UpgradeProrationSegment[])
+          : [],
+        isPurchasable: Boolean(r.is_purchasable),
+        checkoutAllowed: Boolean(r.checkout_allowed),
+      },
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      errorCode: 'NETWORK_ERROR',
+      message: err instanceof Error ? err.message : 'Không thể kết nối máy chủ để tính báo giá nâng cấp.',
+    };
+  }
 }
 
 export async function createSubscriptionOrder(

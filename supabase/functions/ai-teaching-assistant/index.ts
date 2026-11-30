@@ -706,6 +706,32 @@ serve(async (req) => {
         corsHeaders
       );
     }
+    if (reserve.reason_code === 'TRIAL_QUOTA_EXCEEDED') {
+      return jsonResponse(
+        429,
+        {
+          success: false,
+          errorCode: 'TRIAL_QUOTA_EXCEEDED',
+          message: `Bạn đã sử dụng hết hạn mức AI của gói PLUS dùng thử (${reserve.daily_used}/${reserve.daily_limit} lượt). Bạn có thể đăng ký gói BASIC hoặc PLUS để tiếp tục sử dụng AI.`,
+        },
+        corsHeaders
+      );
+    }
+    if (
+      reserve.reason_code === 'TRIAL_GLOBAL_BUDGET_EXCEEDED' ||
+      reserve.reason_code === 'TRIAL_BUDGET_PAUSED'
+    ) {
+      return jsonResponse(
+        429,
+        {
+          success: false,
+          errorCode: reserve.reason_code,
+          message:
+            'Hạn mức AI dùng thử của hệ thống tạm thời đạt giới hạn bảo vệ. Bạn vẫn có thể sử dụng đầy đủ EduFlow FREE hoặc đăng ký BASIC/PLUS để dùng AI không gián đoạn.',
+        },
+        corsHeaders
+      );
+    }
     if (reserve.reason_code === 'DAILY_QUOTA_EXCEEDED') {
       return jsonResponse(
         429,

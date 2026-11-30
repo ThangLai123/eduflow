@@ -53,10 +53,10 @@ describe('EduFlow V2 – Phase 06C Business Readiness, Policies, Notifications &
     expect(getDismissedAlertIds(uid)).toContain(ids[0]);
   });
 
-  it('provides all 6 draft legal & policy documents without fabricating legal entity info or claiming full compliance', () => {
-    expect(POLICY_DOCUMENTS).toHaveLength(6);
+  it('provides all 7 draft legal & policy documents (including trial & anti-abuse) without fabricating legal entity info or claiming full compliance', () => {
+    expect(POLICY_DOCUMENTS).toHaveLength(7);
     const ids = POLICY_DOCUMENTS.map((d) => d.id);
-    expect(ids).toEqual(['terms', 'privacy', 'payment', 'refund', 'ai_policy', 'data_protection']);
+    expect(ids).toEqual(['terms', 'privacy', 'payment', 'refund', 'ai_policy', 'data_protection', 'trial_anti_abuse']);
 
     const fullText = POLICY_DOCUMENTS.map((d) =>
       [d.title, ...d.sections.flatMap((s) => [s.heading, ...s.bullets])].join('\n')

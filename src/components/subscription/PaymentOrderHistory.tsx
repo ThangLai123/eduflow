@@ -126,8 +126,25 @@ export const PaymentOrderHistory: React.FC = () => {
                       {order.orderCode}
                     </td>
                     <td className="p-3">
-                      <p className="font-bold text-slate-800">{order.planName}</p>
-                      <p className="text-[11px] text-slate-500">{order.durationMonths} tháng</p>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className="font-bold text-slate-800">{order.planName}</p>
+                        {order.transactionType === 'upgrade' && (
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                            Nâng cấp
+                          </span>
+                        )}
+                        {order.transactionType === 'renewal' && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                            Gia hạn
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        {order.durationMonths} tháng
+                        {order.prorationCreditVnd && order.prorationCreditVnd > 0
+                          ? ` • Khấu trừ BASIC: -${formatVndAmount(order.prorationCreditVnd)}`
+                          : ''}
+                      </p>
                     </td>
                     <td className="p-3 font-bold text-slate-900 whitespace-nowrap">
                       {formatVndAmount(order.amountVnd)}

@@ -22,7 +22,8 @@ export type PolicyDocumentId =
   | 'payment'
   | 'refund'
   | 'ai_policy'
-  | 'data_protection';
+  | 'data_protection'
+  | 'trial_anti_abuse';
 
 export interface PolicyDocumentEntry {
   id: PolicyDocumentId;
@@ -99,10 +100,14 @@ export const POLICY_DOCUMENTS: PolicyDocumentEntry[] = [
         ],
       },
       {
-        heading: 'Gia hạn, hết hạn và hóa đơn chứng từ',
+        heading: 'Nâng cấp, gia hạn, hết hạn và hóa đơn chứng từ',
         bullets: [
+          'Nâng cấp từ BASIC lên PLUS giữa kỳ: giáo viên có thể nâng cấp bất kỳ lúc nào. Hệ thống tự động khấu trừ giá trị phần thời gian chưa sử dụng của gói BASIC (tính theo số tiền thực trả của từng chu kỳ BASIC đã thanh toán) vào giá gói PLUS mới; gói PLUS mới bắt đầu hiệu lực ngay khi giao dịch được xác minh.',
+          'Không hỗ trợ hạ từ gói trả phí cao (PLUS) xuống gói thấp (BASIC) hoặc hủy quyền lợi đã thanh toán về FREE giữa kỳ; bạn có thể đăng ký BASIC sau khi gói PLUS hết hạn.',
           'Khi gia hạn cùng gói trước ngày hết hạn, thời hạn mới được cộng nối tiếp vào ngày hết hạn hiện tại (không làm mất ngày đã thanh toán).',
-          'Khi gói hết hạn, tài khoản tự động quay về quyền FREE; toàn bộ lớp học, giáo án và đề thi cũ vẫn được lưu giữ và cho phép xem/xuất theo chính sách bảo toàn dữ liệu.',
+          'Khi gói hết hạn và không gia hạn, tài khoản tự động quay về quyền FREE; toàn bộ lớp học, điểm số, giáo án và đề thi cũ vẫn được bảo toàn nguyên vẹn.',
+          'Trường hợp giá trị BASIC còn lại lớn hơn chu kỳ PLUS chọn mua: hệ thống gợi ý chọn chu kỳ PLUS dài hơn (3 tháng hoặc 1 năm) để sử dụng trọn vẹn giá trị đã thanh toán và không xóa phần giá trị dư của khách hàng.',
+          'Trường hợp giao dịch đến muộn sau khi đơn hết hạn hoặc gói gốc thay đổi trong lúc chờ thanh toán: giao dịch vẫn được ghi nhận đầy đủ và chuyển sang trạng thái cần đối soát để hỗ trợ xử lý minh bạch, không làm mất tiền của giáo viên.',
           'Nghĩa vụ thuế và xuất hóa đơn điện tử (tham chiếu Nghị định 123/2020/NĐ-CP & Nghị định 70/2025/NĐ-CP): [Chờ Chủ dự án hoàn thiện quy trình xuất hóa đơn điện tử trước khi mở bán].',
         ],
       },
@@ -172,6 +177,36 @@ export const POLICY_DOCUMENTS: PolicyDocumentEntry[] = [
         bullets: [
           'Giáo viên có thể tự sửa, xuất Excel hoặc xóa danh sách lớp/học sinh bất kỳ lúc nào; các bản sao lưu nháp trình duyệt (LocalStorage) được giới hạn dung lượng và cách ly theo mã tài khoản.',
           'Vì dữ liệu học sinh phổ thông (dưới 16 tuổi) thuộc nhóm dữ liệu trẻ em nhạy cảm theo Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15, khuyến nghị chỉ nhập thông tin tối thiểu (họ tên/mã số lớp và điểm), không nhập thông tin nhạy cảm ngoài mục đích giảng dạy, và cần được tư vấn pháp lý trước khi triển khai quy mô trường học.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'trial_anti_abuse',
+    shortTitle: 'Dùng thử & Chống lạm dụng',
+    title: '7. Chính sách Dùng thử miễn phí, Khuyến mãi & Phòng chống lạm dụng (Bản dự thảo)',
+    sections: [
+      {
+        heading: 'Quyền dùng thử EduFlow PLUS miễn phí 24 giờ',
+        bullets: [
+          'Tài khoản giáo viên đăng ký mới sau thời điểm chính sách được kích hoạt, đã xác minh email và đáp ứng điều kiện chống lạm dụng có thể được trải nghiệm EduFlow PLUS miễn phí trong 24 giờ liên tục với hạn mức AI dùng thử riêng (mặc định 10 lượt AI trong trọn 24 giờ, không cộng dồn và không reset qua ngày mới).',
+          'Không cần cung cấp thẻ ngân hàng, không tự động gia hạn và không tự động thu phí khi kết thúc thời gian dùng thử. Khi hết 24 giờ, tài khoản tự động trở về gói FREE; toàn bộ tài liệu đã tạo vẫn được bảo toàn.',
+          'Giáo viên có thể đăng ký gói BASIC hoặc PLUS bất kỳ lúc nào trong thời gian dùng thử (vẫn được hưởng ưu đãi khách hàng mới nếu đủ điều kiện). Quyền dùng thử miễn phí không quy đổi thành tiền khấu trừ.',
+        ],
+      },
+      {
+        heading: 'Phòng chống lạm dụng & tối thiểu hóa dữ liệu thiết bị',
+        bullets: [
+          'Để ngăn việc tạo nhiều tài khoản nhận dùng thử lặp lại gây quá tải tài nguyên AI, EduFlow chỉ sử dụng tín hiệu tối thiểu: địa chỉ email chuẩn hóa dạng băm mật mã một chiều (HMAC-SHA256 phía máy chủ), mã định danh phiên thiết bị ngẫu nhiên do máy chủ ký (không thu thập MAC Address, IMEI, serial ổ cứng hay fingerprint xâm phạm quyền riêng tư) và tín hiệu IP dạng băm rút gọn.',
+          'Dữ liệu chống lạm dụng chỉ phục vụ duy nhất mục đích bảo vệ an toàn hệ thống và phòng chống gian lận ưu đãi, được tự động xóa sau thời hạn lưu giữ cấu hình (mặc định 365 ngày). TUYỆT ĐỐI KHÔNG sử dụng dữ liệu học sinh cho mục đích chống lạm dụng hay tiếp thị.',
+          'Trường hợp nhiều giáo viên dùng chung máy tính hoặc mạng Wi-Fi trường học và bị hệ thống từ chối nhầm quyền dùng thử, giáo viên vẫn sử dụng gói FREE và mua gói dịch vụ bình thường, đồng thời có thể gửi yêu cầu xác minh trực tiếp trong mục Gói dịch vụ để Quản trị viên EduFlow kiểm tra và hỗ trợ.',
+        ],
+      },
+      {
+        heading: 'Điều kiện áp dụng chương trình khuyến mãi',
+        bullets: [
+          'Mỗi chương trình khuyến mãi chỉ áp dụng trong thời gian hiệu lực, đúng gói dịch vụ, đúng chu kỳ và đúng nhóm đối tượng (khách hàng mới, gia hạn cùng gói, nâng cấp BASIC lên PLUS hoặc khách hàng quay lại). Mặc định không cộng dồn nhiều mã ưu đãi.',
+          'Giá ưu đãi cuối cùng luôn được máy chủ EduFlow xác minh và cố định tại thời điểm tạo đơn hàng.',
         ],
       },
     ],

@@ -24,6 +24,13 @@ import {
   type SubscriptionErrorKind,
   type SubscriptionStatus,
 } from '../services/subscriptionService';
+import {
+  claimMyPlusTrial,
+  getMyTrialStatus,
+  syncMyTrialNotifications,
+  type MyTrialStatusData,
+  type TrialClaimResponse,
+} from '../services/trialService';
 import type { FeatureCode, SubscriptionPlanCode } from '../config/subscriptionPlans';
 
 export interface SubscriptionContextValue {
@@ -32,6 +39,10 @@ export interface SubscriptionContextValue {
   entitlements: MyEntitlementsData | null;
   aiUsage: MyAiUsageData | null;
   activeOverride: ActiveEntitlementOverrideData | null;
+  trialStatus: MyTrialStatusData | null;
+  trialJustActivated: boolean;
+  dismissTrialWelcome: () => void;
+  claimTrialNow: (turnstileToken?: string | null) => Promise<TrialClaimResponse>;
 
   // Thuộc tính tóm tắt thuận tiện (ưu tiên dữ liệu từ RPC)
   basePlanCode: SubscriptionPlanCode | null;
@@ -85,6 +96,8 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
   const [entitlements, setEntitlements] = useState<MyEntitlementsData | null>(null);
   const [aiUsage, setAiUsage] = useState<MyAiUsageData | null>(null);
   const [activeOverride, setActiveOverride] = useState<ActiveEntitlementOverrideData | null>(null);
+  const [trialStatus, setTrialStatus] = useState<MyTrialStatusData | null>(null);
+  const [trialJustActivated, setTrialJustActivated] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [errorKind, setErrorKind] = useState<SubscriptionErrorKind | null>(null);
@@ -101,12 +114,15 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
   const plansSeqRef = useRef<number>(0);
   const loadedForUserIdRef = useRef<string | null>(null);
   const loadedPlansKeyRef = useRef<string | null>(null);
+  const autoClaimAttemptedForRef = useRef<string | null>(null);
 
   const resetAccountState = useCallback(() => {
     setSubscription(null);
     setEntitlements(null);
     setAiUsage(null);
     setActiveOverride(null);
+    setTrialStatus(null);
+    setTrialJustActivated(false);
     setError(null);
     setErrorKind(null);
     setLastSyncedAt(null);
@@ -141,11 +157,12 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
 
       setLoading(true);
 
-      const [subRes, entRes, usageRes, overrideRes] = await Promise.all([
+      const [subRes, entRes, usageRes, overrideRes, trialRes] = await Promise.all([
         getMySubscription(),
         getMyEntitlements(),
         getMyAiUsage(),
         getMyActiveEntitlementOverride(),
+        getMyTrialStatus(),
       ]);
 
       // Nếu người dùng đã đăng xuất hoặc đổi sang tài khoản khác trong lúc chờ -> bỏ qua kết quả cũ
@@ -159,6 +176,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
         setEntitlements(entRes.ok ? entRes.data : null);
         setAiUsage(usageRes.ok ? usageRes.data : null);
         setActiveOverride(overrideRes.ok ? overrideRes.data : null);
+        setTrialStatus(trialRes);
         setErrorKind(failed.ok ? 'rpc_error' : failed.errorKind);
         setError(failed.ok ? 'Không thể tải thông tin gói sử dụng.' : failed.errorMessage);
         setLoading(false);
@@ -169,6 +187,33 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       setEntitlements(entRes.data);
       setAiUsage(usageRes.ok ? usageRes.data : null);
       setActiveOverride(overrideRes.ok ? overrideRes.data : null);
+      setTrialStatus(trialRes);
+
+      // Đồng bộ nhắc nhở sắp hết hạn (6h / 1h / đã hết hạn) một cách không gây gián đoạn
+      if (trialRes?.hasTrialGrant && trialRes.trialStatus === 'active') {
+        void syncMyTrialNotifications();
+      }
+
+      // Tự động kiểm tra & cấp PLUS 24h cho tài khoản mới đã xác minh email (1 lần/phiên)
+      if (
+        trialRes &&
+        trialRes.programEnabled &&
+        trialRes.accountTierState === 'FREE' &&
+        !trialRes.hasTrialGrant &&
+        !trialRes.lastDecision &&
+        autoClaimAttemptedForRef.current !== targetUserId
+      ) {
+        autoClaimAttemptedForRef.current = targetUserId;
+        void claimMyPlusTrial().then((claimRes) => {
+          if (seq !== accountSeqRef.current) return;
+          if (claimRes.ok && claimRes.decision === 'ALLOW_TRIAL' && !claimRes.idempotentReplay) {
+            setTrialJustActivated(true);
+          }
+          if (claimRes.decision !== 'UNAVAILABLE') {
+            void loadAccountSubscription(targetUserId);
+          }
+        });
+      }
       if (!usageRes.ok) {
         // Subscription & Entitlements đã có; chỉ ghi nhận cảnh báo nếu lỗi đọc ai_usage
         setErrorKind(usageRes.errorKind);
@@ -256,6 +301,24 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
     await loadPublicPlans();
   }, [loadPublicPlans]);
 
+  const dismissTrialWelcome = useCallback(() => {
+    setTrialJustActivated(false);
+  }, []);
+
+  const claimTrialNow = useCallback(
+    async (turnstileToken?: string | null): Promise<TrialClaimResponse> => {
+      const res = await claimMyPlusTrial(turnstileToken);
+      if (res.ok && res.decision === 'ALLOW_TRIAL' && !res.idempotentReplay) {
+        setTrialJustActivated(true);
+      }
+      if (user?.id) {
+        await loadAccountSubscription(user.id);
+      }
+      return res;
+    },
+    [user?.id, loadAccountSubscription]
+  );
+
   const hasFeature = useCallback(
     (featureCode: FeatureCode) => hasFeatureAccess(entitlements, featureCode),
     [entitlements]
@@ -283,6 +346,10 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       entitlements,
       aiUsage,
       activeOverride,
+      trialStatus,
+      trialJustActivated,
+      dismissTrialWelcome,
+      claimTrialNow,
       basePlanCode,
       effectivePlanCode,
       effectivePlanName,
@@ -319,6 +386,10 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       entitlements,
       aiUsage,
       activeOverride,
+      trialStatus,
+      trialJustActivated,
+      dismissTrialWelcome,
+      claimTrialNow,
       basePlanCode,
       effectivePlanCode,
       effectivePlanName,

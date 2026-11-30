@@ -39,8 +39,10 @@ import {
 import type { PaymentOrderRecord, SubscriptionRequestType } from '../types/paymentOrder';
 import { SubscriptionCheckoutView } from './subscription/SubscriptionCheckoutView';
 import { PaymentResultView } from './subscription/PaymentResultView';
+import { TrialStatusBanner } from './subscription/TrialStatusBanner';
 import {
   fetchPublicActivePromotions,
+  formatPromotionAudienceLabel,
   resolveDisplayPromotionForPlan,
   type PublicPromotionItem,
 } from '../services/promotionAndCmsService';
@@ -138,6 +140,39 @@ export const PricingView: React.FC<PricingViewProps> = ({
     ? overridePlanCode
     : subscriptionCtx.effectivePlanCode;
 
+  // Tách bạch Gói gốc đã mua (basePlanCode) vs Quyền tạm thời Admin / PLUS dùng thử 24 giờ
+  const isPlusTrialActive = Boolean(
+    !isPublicMode && subscriptionCtx.trialStatus?.accountTierState === 'PLUS_TRIAL'
+  );
+  const hasTemporaryOverride = Boolean(
+    !isPublicMode && (subscriptionCtx.activeOverride?.isActive || isPlusTrialActive)
+  );
+  const purchasedBasePlanCode: SubscriptionPlanCode | null = isPublicMode
+    ? null
+    : overridePlanCode !== undefined
+      ? overridePlanCode
+      : subscriptionCtx.activeOverride?.basePlanCode ?? subscriptionCtx.basePlanCode ?? subscriptionCtx.effectivePlanCode;
+  const hasActivePaidBasic =
+    Boolean(!isPublicMode && subscriptionCtx.isReady && purchasedBasePlanCode === 'basic' && !subscriptionCtx.isExpired);
+  const hasActivePaidPlus =
+    Boolean(!isPublicMode && subscriptionCtx.isReady && purchasedBasePlanCode === 'plus' && !subscriptionCtx.isExpired);
+
+  const formattedBaseExpiryDate = useMemo(() => {
+    if (!subscriptionCtx.expiresAt) return '';
+    try {
+      const d = new Date(subscriptionCtx.expiresAt);
+      if (Number.isNaN(d.getTime())) return '';
+      return new Intl.DateTimeFormat('vi-VN', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      }).format(d);
+    } catch {
+      return '';
+    }
+  }, [subscriptionCtx.expiresAt]);
+
   const isAuthenticated = !isPublicMode;
   const accountLoading = isAuthenticated && subscriptionCtx.loading;
   const accountError = isAuthenticated && !subscriptionCtx.loading && subscriptionCtx.error;
@@ -219,7 +254,11 @@ export const PricingView: React.FC<PricingViewProps> = ({
   };
 
   const renderPlanAction = (plan: PlanDefinition) => {
-    const isCurrentPlan = hasVerifiedAccountPlan && effectivePlanCode === plan.code;
+    // Khi đang dùng quyền tạm thời/trải nghiệm PLUS (gói gốc FREE), KHÔNG coi thẻ PLUS là "gói đã mua hiện tại"
+    // để giáo viên vẫn được mua BASIC hoặc PLUS bình thường.
+    const isCurrentPlan =
+      hasVerifiedAccountPlan &&
+      (hasTemporaryOverride ? purchasedBasePlanCode === plan.code : effectivePlanCode === plan.code);
 
     const handleOpenCheckout = (
       targetCode: Exclude<SubscriptionPlanCode, 'free'>,
@@ -252,7 +291,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
               onClick={() => handleOpenCheckout(plan.code as 'basic' | 'plus', 'renew')}
               className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <span>Xem xác nhận gia hạn</span>
+              <span>Gia hạn gói {plan.code.toUpperCase()}</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           )}
@@ -270,7 +309,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
       );
     }
 
-    // Khi người dùng đang ở BASIC/PLUS mà nhìn vào thẻ FREE
+    // Khi người dùng đang ở BASIC/PLUS đã mua mà nhìn vào thẻ FREE
     if (isAuthenticated && hasVerifiedAccountPlan && plan.code === 'free') {
       return (
         <div className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 text-xs font-semibold flex items-center justify-center gap-2">
@@ -293,10 +332,26 @@ export const PricingView: React.FC<PricingViewProps> = ({
       );
     }
 
+    // Gói PLUS đã thanh toán còn hạn -> không hạ xuống BASIC giữa kỳ
+    if (!isPublicMode && hasActivePaidPlus && plan.code === 'basic') {
+      return (
+        <div className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-center space-y-0.5">
+          <p className="text-xs font-semibold text-slate-700">
+            Bạn có thể đăng ký BASIC sau khi gói PLUS hết hạn.
+          </p>
+          {formattedBaseExpiryDate && (
+            <p className="text-[11px] text-slate-500">
+              Hết hạn PLUS: <strong className="text-slate-700">{formattedBaseExpiryDate}</strong>
+            </p>
+          )}
+        </div>
+      );
+    }
+
     // BASIC & PLUS: kiểm tra đồng thời `is_purchasable` công khai HOẶC allowlist xác thực từ backend
     const paidCode = plan.code === 'plus' ? 'plus' : 'basic';
-    const nextReqType: SubscriptionRequestType =
-      effectivePlanCode === 'basic' && paidCode === 'plus' ? 'upgrade' : 'new';
+    const isUpgradeToPlus = !isPublicMode && hasActivePaidBasic && paidCode === 'plus';
+    const nextReqType: SubscriptionRequestType = isUpgradeToPlus ? 'upgrade' : 'new';
     const liveDbPlan = subscriptionCtx.publicPlans?.find((p) => p.code === paidCode);
     const amountForCycle =
       billingCycle === 'monthly'
@@ -311,6 +366,25 @@ export const PricingView: React.FC<PricingViewProps> = ({
       billingCycle,
       amountVnd: amountForCycle,
     });
+
+    if (isUpgradeToPlus) {
+      return (
+        <div className="space-y-1.5">
+          <button
+            type="button"
+            onClick={() => handleOpenCheckout('plus', 'upgrade')}
+            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs sm:text-sm font-bold shadow-xs transition active:scale-98 flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Sparkles className="h-4 w-4 shrink-0" />
+            <span>Nâng cấp lên PLUS</span>
+            <ArrowRight className="h-4 w-4 shrink-0" />
+          </button>
+          <p className="text-[11px] text-slate-500 text-center">
+            Giá trị còn lại của gói BASIC được khấu trừ vào chi phí nâng cấp PLUS.
+          </p>
+        </div>
+      );
+    }
 
     if (access.allowed) {
       return (
@@ -389,9 +463,16 @@ export const PricingView: React.FC<PricingViewProps> = ({
           requestType={checkoutRequestType}
           teacherName={profile?.full_name || user?.email || 'Giáo viên EduFlow'}
           teacherEmail={user?.email || profile?.email || ''}
-          currentPlanCode={effectivePlanCode || 'free'}
-          currentPlanName={subscriptionCtx.effectivePlanName || 'EduFlow FREE'}
+          currentPlanCode={purchasedBasePlanCode || 'free'}
+          currentPlanName={
+            purchasedBasePlanCode === 'plus'
+              ? 'EduFlow PLUS'
+              : purchasedBasePlanCode === 'basic'
+                ? 'EduFlow BASIC'
+                : 'EduFlow FREE'
+          }
           currentExpiresAt={subscriptionCtx.expiresAt}
+          hasTemporaryOverride={hasTemporaryOverride}
           onChangeBillingCycle={setBillingCycle}
           onBack={() => setCheckoutPlanCode(null)}
           onNavigate={onNavigate}
@@ -470,6 +551,25 @@ export const PricingView: React.FC<PricingViewProps> = ({
         </div>
       )}
 
+      {/* Trạng thái dùng thử PLUS 24 giờ / Hết hạn / Không đủ điều kiện & Hỗ trợ trường học */}
+      {!isPublicMode && subscriptionCtx.trialStatus && (
+        <TrialStatusBanner
+          trialStatus={subscriptionCtx.trialStatus}
+          justActivated={subscriptionCtx.trialJustActivated}
+          defaultSchoolName={profile?.school_name || ''}
+          onDismissWelcome={subscriptionCtx.dismissTrialWelcome}
+          onExploreFeatures={() => {
+            subscriptionCtx.dismissTrialWelcome();
+            onNavigate?.('lesson_plans');
+          }}
+          onSelectPlan={(planCode) => {
+            setCheckoutRequestType('new');
+            setCheckoutPlanCode(planCode);
+          }}
+          onRefresh={subscriptionCtx.refresh}
+        />
+      )}
+
       {/* Thông báo trạng thái gói đã xác minh khi đã đăng nhập */}
       {hasVerifiedAccountPlan && effectivePlanCode && (
         <div className="rounded-2xl border border-blue-200/80 bg-blue-50/70 p-3.5 sm:p-4 text-xs text-blue-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -512,7 +612,10 @@ export const PricingView: React.FC<PricingViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
         {displayPlans.map((plan) => {
           const priceInfo = formatPlanPriceDisplay(plan, billingCycle);
-          const isCurrentPlan = hasVerifiedAccountPlan && effectivePlanCode === plan.code;
+          const isCurrentPlan =
+            hasVerifiedAccountPlan &&
+            (hasTemporaryOverride ? purchasedBasePlanCode === plan.code : effectivePlanCode === plan.code);
+          const isTrialBadgeOnPlus = isPlusTrialActive && plan.code === 'plus';
           const baseCyclePrice =
             billingCycle === 'monthly'
               ? plan.priceMonthlyVnd ?? 0
@@ -524,7 +627,9 @@ export const PricingView: React.FC<PricingViewProps> = ({
             planCode: plan.code,
             billingCycle,
             originalAmountVnd: baseCyclePrice,
-            isRenewalSamePlan: Boolean(isCurrentPlan && subscriptionCtx.expiresAt),
+            isRenewalSamePlan: Boolean(isCurrentPlan && !hasTemporaryOverride && subscriptionCtx.expiresAt),
+            isUpgradePlan: Boolean(hasActivePaidBasic && plan.code === 'plus'),
+            isReturningExpired: Boolean(!isPublicMode && subscriptionCtx.isExpired && purchasedBasePlanCode === 'free'),
           });
 
           return (
@@ -558,13 +663,19 @@ export const PricingView: React.FC<PricingViewProps> = ({
                       </span>
                     </div>
 
-                    {isCurrentPlan && (
+                    {isTrialBadgeOnPlus && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold">
+                        PLUS dùng thử
+                      </span>
+                    )}
+
+                    {!isTrialBadgeOnPlus && isCurrentPlan && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
                         Đang dùng
                       </span>
                     )}
 
-                    {!isCurrentPlan && plan.availabilityStatus === 'coming_soon' && (
+                    {!isCurrentPlan && !isTrialBadgeOnPlus && plan.availabilityStatus === 'coming_soon' && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">
                         Sắp mở đăng ký
                       </span>
@@ -605,9 +716,10 @@ export const PricingView: React.FC<PricingViewProps> = ({
                         {activePromo.promotion.name} · Đến{' '}
                         {new Date(activePromo.promotion.endsAt).toLocaleDateString('vi-VN')}
                       </p>
-                      {activePromo.promotion.termsText && (
-                        <p className="text-[10px] text-slate-500">{activePromo.promotion.termsText}</p>
-                      )}
+                      <p className="text-[10px] text-slate-500">
+                        Áp dụng: {formatPromotionAudienceLabel(activePromo.promotion.targetAudience)}
+                        {activePromo.promotion.termsText ? ` · ${activePromo.promotion.termsText}` : ''}
+                      </p>
                     </div>
                   ) : (
                     <div className="flex items-baseline gap-1.5 flex-wrap">

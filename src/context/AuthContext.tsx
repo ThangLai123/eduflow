@@ -12,11 +12,11 @@ interface AuthContextType {
   session: Session | null;
   loading: boolean;
   isConfigured: boolean;
-  signUp: (email: string, password: string, fullName: string, schoolName?: string, subject?: string, educationLevel?: EducationLevel) => Promise<{ error: string | null; success: boolean }>;
-  signIn: (email: string, password: string) => Promise<{ error: string | null; success: boolean }>;
+  signUp: (email: string, password: string, fullName: string, schoolName?: string, subject?: string, educationLevel?: EducationLevel, captchaToken?: string | null) => Promise<{ error: string | null; success: boolean }>;
+  signIn: (email: string, password: string, captchaToken?: string | null) => Promise<{ error: string | null; success: boolean }>;
   signInAsDemo: (teacherName?: string, schoolName?: string, subject?: string, educationLevel?: EducationLevel) => Promise<{ error: string | null; success: boolean }>;
   signOut: () => Promise<void>;
-  resetPassword: (email: string) => Promise<{ error: string | null; success: boolean }>;
+  resetPassword: (email: string, captchaToken?: string | null) => Promise<{ error: string | null; success: boolean }>;
   changePassword: (newPassword: string) => Promise<{ error: string | null; success: boolean }>;
   updateProfile: (updates: Partial<TeacherProfile>) => Promise<{ error: string | null; success: boolean }>;
   refreshProfile: () => Promise<void>;
@@ -153,7 +153,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     fullName: string,
     schoolName: string = '',
     subject: string = '',
-    educationLevel?: EducationLevel
+    educationLevel?: EducationLevel,
+    captchaToken?: string | null
   ) => {
     if (!isConfigured || !supabase) {
       return {
@@ -167,6 +168,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         email,
         password,
         options: {
+          ...(captchaToken ? { captchaToken } : {}),
           data: {
             full_name: fullName,
             school_name: schoolName,
@@ -205,7 +207,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // Đăng nhập
-  const signIn = async (email: string, password: string) => {
+  const signIn = async (email: string, password: string, captchaToken?: string | null) => {
     if (!isConfigured || !supabase) {
       return {
         error: 'Chưa cấu hình Supabase. Vui lòng cấu hình VITE_SUPABASE_URL và VITE_SUPABASE_ANON_KEY trong file .env.local hoặc .env.',
@@ -217,6 +219,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
         password,
+        ...(captchaToken ? { options: { captchaToken } } : {}),
       });
 
       if (error) {
@@ -289,7 +292,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // Quên mật khẩu
-  const resetPassword = async (email: string) => {
+  const resetPassword = async (email: string, captchaToken?: string | null) => {
     if (!isConfigured || !supabase) {
       return {
         error: 'Chưa cấu hình Supabase. Vui lòng cấu hình VITE_SUPABASE_URL và VITE_SUPABASE_ANON_KEY trong file .env.local hoặc .env.',
@@ -300,6 +303,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
         redirectTo: window.location.origin,
+        ...(captchaToken ? { captchaToken } : {}),
       });
 
       if (error) {

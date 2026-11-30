@@ -57,13 +57,18 @@ function buildPublicOrderDto(row: Record<string, unknown>) {
     plan_name: snap.plan_name ?? null,
     billing_cycle: row.billing_cycle,
     duration_months: row.duration_months,
+    transaction_type: row.transaction_type ?? 'new',
+    source_plan_code: row.source_plan_code ?? null,
+    source_expires_at: row.source_expires_at ?? null,
     original_amount_vnd: row.original_amount_vnd ?? row.amount_vnd,
     discount_amount_vnd: row.discount_amount_vnd ?? 0,
+    proration_credit_vnd: row.proration_credit_vnd ?? 0,
     amount_vnd: row.amount_vnd,
     paid_amount_vnd: row.paid_amount_vnd ?? null,
     promotion_id: row.promotion_id ?? null,
     promotion_code: row.promotion_code ?? null,
     promotion_snapshot: row.promotion_snapshot ?? {},
+    proration_snapshot: row.proration_snapshot ?? {},
     currency: row.currency,
     provider: row.provider,
     provider_order_code: row.provider_order_code ?? null,
@@ -293,42 +298,53 @@ serve(async (req: Request) => {
       const upper = (orderRpcError.message || '').toUpperCase();
       const errorCode = upper.includes('PLAN_NOT_PURCHASABLE')
         ? 'PLAN_NOT_PURCHASABLE'
-        : upper.includes('UPGRADE_POLICY_PENDING')
-          ? 'UPGRADE_POLICY_PENDING'
-          : upper.includes('DOWNGRADE_NOT_SUPPORTED')
-            ? 'DOWNGRADE_NOT_SUPPORTED'
-            : upper.includes('PROMO_NOT_FOUND')
-              ? 'PROMO_NOT_FOUND'
-              : upper.includes('PROMO_EXPIRED')
-                ? 'PROMO_EXPIRED'
-                : upper.includes('PROMO_NOT_STARTED')
-                  ? 'PROMO_NOT_STARTED'
-                  : upper.includes('PROMO_NOT_ACTIVE')
-                    ? 'PROMO_NOT_ACTIVE'
-                    : upper.includes('PROMO_PLAN_MISMATCH')
-                      ? 'PROMO_PLAN_MISMATCH'
-                      : upper.includes('PROMO_CYCLE_MISMATCH')
-                        ? 'PROMO_CYCLE_MISMATCH'
-                        : upper.includes('PROMO_AUDIENCE_INELIGIBLE')
-                          ? 'PROMO_AUDIENCE_INELIGIBLE'
-                          : upper.includes('PROMO_LIMIT_REACHED')
-                            ? 'PROMO_LIMIT_REACHED'
-                            : upper.includes('PROMO_USER_LIMIT_REACHED')
-                              ? 'PROMO_USER_LIMIT_REACHED'
-                              : upper.includes('PROMO_INVALID_FINAL_PRICE')
-                                ? 'PROMO_INVALID_FINAL_PRICE'
-                                : upper.includes('TEST_ALLOWLIST_LIMIT_REACHED')
-                                  ? 'RATE_LIMIT_EXCEEDED'
-                                  : upper.includes('RATE_LIMIT_EXCEEDED')
-                                    ? 'RATE_LIMIT_EXCEEDED'
-                                    : upper.includes('IDEMPOTENCY_CONFLICT')
-                                      ? 'IDEMPOTENCY_CONFLICT'
-                                      : 'ORDER_CREATION_FAILED';
+        : upper.includes('DOWNGRADE_NOT_SUPPORTED')
+          ? 'DOWNGRADE_NOT_SUPPORTED'
+          : upper.includes('FREE_DOWNGRADE_NOT_SUPPORTED')
+            ? 'FREE_DOWNGRADE_NOT_SUPPORTED'
+            : upper.includes('CREDIT_EXCEEDS_TARGET')
+              ? 'CREDIT_EXCEEDS_TARGET'
+              : upper.includes('ZERO_AMOUNT_UPGRADE')
+                ? 'ZERO_AMOUNT_UPGRADE'
+                : upper.includes('BELOW_PAYOS_MIN')
+                  ? 'BELOW_PAYOS_MIN'
+                  : upper.includes('UNRECONCILED_PAYMENT_HISTORY')
+                    ? 'UNRECONCILED_PAYMENT_HISTORY'
+                    : upper.includes('PENDING_CONFLICTING_ORDER')
+                      ? 'PENDING_CONFLICTING_ORDER'
+                      : upper.includes('PROMO_NOT_FOUND')
+                        ? 'PROMO_NOT_FOUND'
+                        : upper.includes('PROMO_EXPIRED')
+                          ? 'PROMO_EXPIRED'
+                          : upper.includes('PROMO_NOT_STARTED')
+                            ? 'PROMO_NOT_STARTED'
+                            : upper.includes('PROMO_NOT_ACTIVE')
+                              ? 'PROMO_NOT_ACTIVE'
+                              : upper.includes('PROMO_PLAN_MISMATCH')
+                                ? 'PROMO_PLAN_MISMATCH'
+                                : upper.includes('PROMO_CYCLE_MISMATCH')
+                                  ? 'PROMO_CYCLE_MISMATCH'
+                                  : upper.includes('PROMO_AUDIENCE_INELIGIBLE')
+                                    ? 'PROMO_AUDIENCE_INELIGIBLE'
+                                    : upper.includes('PROMO_LIMIT_REACHED')
+                                      ? 'PROMO_LIMIT_REACHED'
+                                      : upper.includes('PROMO_USER_LIMIT_REACHED')
+                                        ? 'PROMO_USER_LIMIT_REACHED'
+                                        : upper.includes('PROMO_INVALID_FINAL_PRICE')
+                                          ? 'PROMO_INVALID_FINAL_PRICE'
+                                          : upper.includes('TEST_ALLOWLIST_LIMIT_REACHED')
+                                            ? 'RATE_LIMIT_EXCEEDED'
+                                            : upper.includes('RATE_LIMIT_EXCEEDED')
+                                              ? 'RATE_LIMIT_EXCEEDED'
+                                              : upper.includes('IDEMPOTENCY_CONFLICT')
+                                                ? 'IDEMPOTENCY_CONFLICT'
+                                                : 'ORDER_CREATION_FAILED';
       const status =
         errorCode === 'PLAN_NOT_PURCHASABLE' || errorCode === 'PROMO_AUDIENCE_INELIGIBLE'
           ? 403
-          : errorCode === 'UPGRADE_POLICY_PENDING' ||
-              errorCode === 'DOWNGRADE_NOT_SUPPORTED' ||
+          : errorCode === 'DOWNGRADE_NOT_SUPPORTED' ||
+              errorCode === 'FREE_DOWNGRADE_NOT_SUPPORTED' ||
+              errorCode === 'PENDING_CONFLICTING_ORDER' ||
               errorCode === 'IDEMPOTENCY_CONFLICT' ||
               errorCode === 'PROMO_LIMIT_REACHED' ||
               errorCode === 'PROMO_USER_LIMIT_REACHED'

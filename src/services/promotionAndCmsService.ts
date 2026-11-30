@@ -20,7 +20,13 @@ export interface PublicPromotionItem {
   discountType: 'percentage' | 'fixed_amount' | 'fixed_price';
   discountValue: number;
   maxDiscountVnd: number | null;
-  targetAudience: 'all_eligible' | 'new_customers' | 'same_plan_renewal' | 'specific_users';
+  targetAudience:
+    | 'all_eligible'
+    | 'new_customers'
+    | 'same_plan_renewal'
+    | 'plan_upgrade'
+    | 'returning_expired'
+    | 'specific_users';
   startsAt: string;
   endsAt: string;
   description: string;
@@ -82,12 +88,33 @@ function getDb(customClient?: SupabaseClient | null): SupabaseClient | null {
  * Tính giá hiển thị tạm thời cho thẻ Bảng giá / Landing từ danh sách ưu đãi công khai còn hạn.
  * KHÔNG thay thế bước xác minh giá cuối cùng ở máy chủ khi tạo đơn hàng.
  */
+export function formatPromotionAudienceLabel(
+  audience: PublicPromotionItem['targetAudience']
+): string {
+  switch (audience) {
+    case 'new_customers':
+      return 'Khách hàng mới';
+    case 'same_plan_renewal':
+      return 'Gia hạn cùng gói';
+    case 'plan_upgrade':
+      return 'Nâng cấp lên PLUS';
+    case 'returning_expired':
+      return 'Khách hàng quay lại';
+    case 'specific_users':
+      return 'Ưu đãi riêng';
+    default:
+      return 'Giáo viên đủ điều kiện';
+  }
+}
+
 export function resolveDisplayPromotionForPlan(params: {
   promotions: PublicPromotionItem[];
   planCode: SubscriptionPlanCode;
   billingCycle: BillingCycle;
   originalAmountVnd: number;
   isRenewalSamePlan?: boolean;
+  isUpgradePlan?: boolean;
+  isReturningExpired?: boolean;
   nowMs?: number;
 }): {
   promotion: PublicPromotionItem;
@@ -116,7 +143,14 @@ export function resolveDisplayPromotionForPlan(params: {
     if (!promo.applicablePlanCodes.includes(params.planCode)) continue;
     if (!promo.applicableBillingCycles.includes(params.billingCycle)) continue;
     if (promo.targetAudience === 'same_plan_renewal' && !params.isRenewalSamePlan) continue;
-    if (promo.targetAudience === 'new_customers' && params.isRenewalSamePlan) continue;
+    if (promo.targetAudience === 'plan_upgrade' && !params.isUpgradePlan) continue;
+    if (promo.targetAudience === 'returning_expired' && !params.isReturningExpired) continue;
+    if (
+      promo.targetAudience === 'new_customers' &&
+      (params.isRenewalSamePlan || params.isUpgradePlan || params.isReturningExpired)
+    ) {
+      continue;
+    }
 
     let discount = 0;
     let finalVnd = params.originalAmountVnd;

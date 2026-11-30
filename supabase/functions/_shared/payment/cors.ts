@@ -4,6 +4,7 @@
 // ==============================================================================
 
 const DEFAULT_ALLOWED_ORIGINS = [
+  'https://eduflow-edu-vn.vercel.app',
   'https://eduflow-sepia-two.vercel.app',
   'http://localhost:5175',
   'http://localhost:5174',

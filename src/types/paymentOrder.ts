@@ -48,6 +48,64 @@ export type PaymentProviderCode =
   | 'manual_transfer';
 
 export type SubscriptionRequestType = 'new' | 'renew' | 'upgrade';
+export type PaymentTransactionType = 'new' | 'renewal' | 'upgrade';
+
+export interface UpgradeProrationSegment {
+  segment_id: string;
+  payment_order_id: string;
+  billing_cycle: BillingCycle;
+  paid_amount_vnd: number;
+  segment_starts_at: string;
+  segment_ends_at: string;
+  total_seconds: number;
+  remaining_seconds: number;
+  unused_value_numeric: number;
+}
+
+export interface UpgradeQuoteResult {
+  ok: boolean;
+  eligible: boolean;
+  actionType: 'new' | 'renewal' | 'upgrade' | 'blocked';
+  blockCode: string | null;
+  message: string | null;
+  suggestedBillingCycles: BillingCycle[];
+  hasPendingConflict: boolean;
+  currentPlanCode: SubscriptionPlanCode;
+  currentPlanName: string;
+  currentSubscriptionId: string | null;
+  currentSubscriptionSource: string;
+  currentSubscriptionVersion: number | null;
+  currentExpiresAt: string | null;
+  remainingSeconds: number;
+  hasActiveOverride: boolean;
+  overridePlanCode: SubscriptionPlanCode | null;
+  overrideExpiresAt: string | null;
+  targetPlanCode: SubscriptionPlanCode;
+  targetPlanName: string;
+  billingCycle: BillingCycle;
+  durationMonths: number;
+  basePriceVnd: number;
+  promoApplied: boolean;
+  promotionId: string | null;
+  promotionName: string | null;
+  promotionCode: string | null;
+  promoDiscountVnd: number;
+  promoErrorCode: string | null;
+  promoErrorMessage: string | null;
+  priceAfterPromoVnd: number;
+  prorationCreditVnd: number;
+  unusedExcessCreditVnd: number;
+  rawNetVnd: number;
+  finalAmountVnd: number;
+  projectedStartedAt: string | null;
+  projectedExpiresAt: string | null;
+  quotedAt: string | null;
+  quoteValidUntil: string | null;
+  sourceOrderIds: string[];
+  segmentsBreakdown: UpgradeProrationSegment[];
+  isPurchasable: boolean;
+  checkoutAllowed: boolean;
+}
 
 export interface PaymentOrderSnapshot {
   plan_code: SubscriptionPlanCode;
@@ -68,10 +126,15 @@ export interface PaymentOrderRecord {
   planName: string;
   billingCycle: BillingCycle;
   durationMonths: number;
+  transactionType?: PaymentTransactionType;
+  sourcePlanCode?: SubscriptionPlanCode | null;
+  sourceExpiresAt?: string | null;
   originalAmountVnd?: number | null;
   discountAmountVnd?: number;
+  prorationCreditVnd?: number;
   promotionId?: string | null;
   promotionCode?: string | null;
+  prorationSnapshot?: Record<string, unknown> | null;
   amountVnd: number;
   paidAmountVnd?: number | null;
   currency: 'VND';
