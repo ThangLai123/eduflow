@@ -47,6 +47,8 @@ interface SubscriptionCheckoutViewProps {
   plan: PlanDefinition;
   billingCycle: BillingCycle;
   isPurchasable: boolean;
+  cyclePurchasable?: boolean;
+  orderCreationEnabled?: boolean;
   checkoutEligibility?: CheckoutEligibility | null;
   requestType: SubscriptionRequestType;
   teacherName?: string;
@@ -115,6 +117,8 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
   plan,
   billingCycle,
   isPurchasable,
+  cyclePurchasable = true,
+  orderCreationEnabled = true,
   checkoutEligibility,
   requestType,
   currentPlanCode,
@@ -205,9 +209,9 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
   const isUpgradeFromActiveBasic =
     serverQuote?.actionType === 'upgrade' || isUpgradeIntent;
 
-  const isDowngradeFromActivePlus =
-    serverQuote?.blockCode === 'DOWNGRADE_NOT_SUPPORTED' ||
-    (!hasTemporaryOverride && currentPlanCode === 'plus' && plan.code === 'basic' && Boolean(currentExpiresAt));
+  const isDowngradeFromActivePlus = serverQuote
+    ? serverQuote.blockCode === 'DOWNGRADE_NOT_SUPPORTED'
+    : !hasTemporaryOverride && currentPlanCode === 'plus' && plan.code === 'basic' && Boolean(currentExpiresAt);
 
   const hasValidQuote = Boolean(serverQuote && serverQuote.ok && !quoteError);
   const hasMissingRequiredUpgradeQuote = Boolean(
@@ -239,13 +243,33 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
     () =>
       evaluateCheckoutAccess({
         isPurchasable,
+        cyclePurchasable,
+        orderCreationEnabled,
         eligibility: checkoutEligibility,
         planCode: plan.code,
         billingCycle,
         amountVnd: effectiveFinalAmountVnd > 0 ? effectiveFinalAmountVnd : resolvedAmountVnd,
       }),
-    [isPurchasable, checkoutEligibility, plan.code, billingCycle, effectiveFinalAmountVnd, resolvedAmountVnd]
+    [
+      isPurchasable,
+      cyclePurchasable,
+      orderCreationEnabled,
+      checkoutEligibility,
+      plan.code,
+      billingCycle,
+      effectiveFinalAmountVnd,
+      resolvedAmountVnd,
+    ]
   );
+
+  const effectiveCheckoutAllowed = serverQuote
+    ? Boolean(serverQuote.ok && serverQuote.eligible && serverQuote.checkoutAllowed)
+    : checkoutAccess.allowed;
+  const effectiveCheckoutMode: 'public' | 'allowlist' | 'locked' = !effectiveCheckoutAllowed
+    ? 'locked'
+    : checkoutAccess.mode === 'allowlist' || !isPurchasable
+      ? 'allowlist'
+      : 'public';
 
   const handleCycleChange = (nextCycle: BillingCycle) => {
     if (nextCycle === billingCycle) return;
@@ -356,7 +380,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
       );
       return;
     }
-    if (!checkoutAccess.allowed) {
+    if (!effectiveCheckoutAllowed) {
       setErrorMessage('Hệ thống chưa mở thanh toán thương mại cho gói/chu kỳ này.');
       return;
     }
@@ -450,14 +474,18 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
 
         <span
           className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1.5 ${
-            checkoutAccess.allowed
+            effectiveCheckoutAllowed
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-amber-50 border-amber-200 text-amber-800'
           }`}
         >
-          {checkoutAccess.allowed ? <ShieldCheck className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+          {effectiveCheckoutAllowed ? <ShieldCheck className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
           <span>
-            {checkoutAccess.allowed ? 'Sẵn sàng thanh toán payOS' : 'Chưa mở thanh toán'}
+            {effectiveCheckoutAllowed
+              ? effectiveCheckoutMode === 'allowlist'
+                ? 'Sẵn sàng thanh toán (Allowlist)'
+                : 'Sẵn sàng thanh toán payOS'
+              : 'Chưa mở thanh toán'}
           </span>
         </span>
       </div>
@@ -784,7 +812,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
             <span>
               {isUpgradeFromActiveBasic
                 ? 'Giá nâng cấp được giữ cố định trong 30 phút sau khi tạo đơn.'
-                : checkoutAccess.allowed
+                : effectiveCheckoutAllowed
                   ? 'Thanh toán theo từng chu kỳ, không tự động gia hạn.'
                   : 'Thanh toán trực tuyến chưa mở cho lựa chọn này.'}
             </span>
@@ -792,7 +820,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
 
           <button
             type="button"
-            disabled={!checkoutAccess.allowed || isQuoteBlocked || submitting || quoteLoading}
+            disabled={!effectiveCheckoutAllowed || isQuoteBlocked || submitting || quoteLoading}
             onClick={() => void handleConfirmOrder()}
             className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover disabled:bg-slate-200 disabled:text-slate-500 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed transition"
           >
@@ -808,7 +836,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
                       ? 'Chọn chu kỳ phù hợp để nâng cấp'
                       : serverQuote?.hasPendingConflict
                         ? 'Cần xử lý đơn chờ thanh toán'
-                        : !checkoutAccess.allowed
+                        : !effectiveCheckoutAllowed
                           ? 'Chưa mở thanh toán'
                           : submitting
                             ? 'Đang tạo thanh toán...'

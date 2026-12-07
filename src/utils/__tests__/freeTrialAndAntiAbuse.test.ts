@@ -148,7 +148,7 @@ describe('EduFlow V2 – Free Trial 24h, Promotions & Anti-Abuse Frontend Contra
     const mig15 = fs.readFileSync(
       path.resolve(
         process.cwd(),
-        'supabase/migrations/proposed/20261130_15_v2_free_trial_promotions_anti_abuse.sql'
+        'supabase/migrations/20261130_15_v2_free_trial_promotions_anti_abuse.sql'
       ),
       'utf8'
     );

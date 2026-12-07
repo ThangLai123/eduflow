@@ -353,6 +353,12 @@ export const PricingView: React.FC<PricingViewProps> = ({
     const isUpgradeToPlus = !isPublicMode && hasActivePaidBasic && paidCode === 'plus';
     const nextReqType: SubscriptionRequestType = isUpgradeToPlus ? 'upgrade' : 'new';
     const liveDbPlan = subscriptionCtx.publicPlans?.find((p) => p.code === paidCode);
+    const cyclePurchasable =
+      !liveDbPlan?.purchasableCycles || liveDbPlan.purchasableCycles.includes(billingCycle);
+    const orderCreationEnabled =
+      !isPublicMode && checkoutEligibility && checkoutEligibility.orderCreationEnabled !== undefined
+        ? checkoutEligibility.orderCreationEnabled
+        : true;
     const amountForCycle =
       billingCycle === 'monthly'
         ? plan.priceMonthlyVnd ?? 0
@@ -361,6 +367,8 @@ export const PricingView: React.FC<PricingViewProps> = ({
           : plan.priceYearlyVnd ?? 0;
     const access = evaluateCheckoutAccess({
       isPurchasable: Boolean(liveDbPlan?.isPurchasable),
+      cyclePurchasable,
+      orderCreationEnabled,
       eligibility: isPublicMode ? null : checkoutEligibility,
       planCode: paidCode,
       billingCycle,
@@ -453,25 +461,37 @@ export const PricingView: React.FC<PricingViewProps> = ({
     const selectedPlanDef = displayPlans.find((p) => p.code === checkoutPlanCode);
     const liveDbPlan = subscriptionCtx.publicPlans?.find((p) => p.code === checkoutPlanCode);
     const isPurchasable = Boolean(liveDbPlan?.isPurchasable);
+    const cyclePurchasable =
+      !liveDbPlan?.purchasableCycles || liveDbPlan.purchasableCycles.includes(billingCycle);
+    const orderCreationEnabled =
+      checkoutEligibility && checkoutEligibility.orderCreationEnabled !== undefined
+        ? checkoutEligibility.orderCreationEnabled
+        : true;
+    const effectiveBasePlanCode = subscriptionCtx.isExpired
+      ? 'free'
+      : purchasedBasePlanCode || 'free';
+    const effectiveBaseExpiresAt = subscriptionCtx.isExpired ? null : subscriptionCtx.expiresAt;
     if (selectedPlanDef) {
       return (
         <SubscriptionCheckoutView
           plan={selectedPlanDef}
           billingCycle={billingCycle}
           isPurchasable={isPurchasable}
+          cyclePurchasable={cyclePurchasable}
+          orderCreationEnabled={orderCreationEnabled}
           checkoutEligibility={checkoutEligibility}
           requestType={checkoutRequestType}
           teacherName={profile?.full_name || user?.email || 'Giáo viên EduFlow'}
           teacherEmail={user?.email || profile?.email || ''}
-          currentPlanCode={purchasedBasePlanCode || 'free'}
+          currentPlanCode={effectiveBasePlanCode}
           currentPlanName={
-            purchasedBasePlanCode === 'plus'
+            effectiveBasePlanCode === 'plus'
               ? 'EduFlow PLUS'
-              : purchasedBasePlanCode === 'basic'
+              : effectiveBasePlanCode === 'basic'
                 ? 'EduFlow BASIC'
                 : 'EduFlow FREE'
           }
-          currentExpiresAt={subscriptionCtx.expiresAt}
+          currentExpiresAt={effectiveBaseExpiresAt}
           hasTemporaryOverride={hasTemporaryOverride}
           onChangeBillingCycle={setBillingCycle}
           onBack={() => setCheckoutPlanCode(null)}

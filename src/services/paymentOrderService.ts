@@ -36,6 +36,8 @@ export type PaymentOrderErrorCode =
   | 'SUPABASE_NOT_CONFIGURED'
   | 'INVALID_INPUT'
   | 'PLAN_NOT_PURCHASABLE'
+  | 'ORDER_CREATION_DISABLED'
+  | 'CYCLE_NOT_PURCHASABLE'
   | 'UPGRADE_POLICY_PENDING'
   | 'DOWNGRADE_NOT_SUPPORTED'
   | 'FREE_DOWNGRADE_NOT_SUPPORTED'
@@ -194,6 +196,7 @@ export function formatVndCompact(amountVnd: number): string {
 export interface CheckoutEligibility {
   authenticated: boolean;
   isAllowlisted: boolean;
+  orderCreationEnabled?: boolean;
   allowedPlanCodes: string[];
   allowedBillingCycles: BillingCycle[];
   maxAmountVnd: number;
@@ -206,6 +209,7 @@ export interface CheckoutEligibility {
 export const EMPTY_CHECKOUT_ELIGIBILITY: CheckoutEligibility = {
   authenticated: false,
   isAllowlisted: false,
+  orderCreationEnabled: false,
   allowedPlanCodes: [],
   allowedBillingCycles: [],
   maxAmountVnd: 0,
@@ -217,10 +221,13 @@ export const EMPTY_CHECKOUT_ELIGIBILITY: CheckoutEligibility = {
 
 /**
  * Kiểm tra tài khoản hiện tại có được mở thanh toán cho gói/chu kỳ chọn hay không
- * dựa trên cờ mở bán công khai (`isPurchasable`) HOẶC allowlist xác thực từ backend.
+ * dựa trên cờ mở bán công khai (`isPurchasable` + `orderCreationEnabled` + chu kỳ)
+ * HOẶC allowlist xác thực từ backend.
  */
 export function evaluateCheckoutAccess(params: {
   isPurchasable: boolean;
+  cyclePurchasable?: boolean;
+  orderCreationEnabled?: boolean;
   eligibility?: CheckoutEligibility | null;
   planCode: SubscriptionPlanCode;
   billingCycle: BillingCycle;
@@ -229,7 +236,12 @@ export function evaluateCheckoutAccess(params: {
   if (params.planCode !== 'basic' && params.planCode !== 'plus') {
     return { allowed: false, mode: 'locked' };
   }
-  if (params.isPurchasable && params.amountVnd > 0) {
+  const canOpenPublic =
+    params.isPurchasable &&
+    params.cyclePurchasable !== false &&
+    params.orderCreationEnabled !== false &&
+    params.amountVnd > 0;
+  if (canOpenPublic) {
     return { allowed: true, mode: 'public' };
   }
   const el = params.eligibility;
@@ -272,6 +284,8 @@ export async function getMyCheckoutEligibility(
       data: {
         authenticated: Boolean(row.authenticated),
         isAllowlisted: Boolean(row.is_allowlisted),
+        orderCreationEnabled:
+          row.order_creation_enabled === undefined ? true : Boolean(row.order_creation_enabled),
         allowedPlanCodes: rawPlans.map((v) => String(v)),
         allowedBillingCycles: rawCycles.filter(
           (v): v is BillingCycle => v === 'monthly' || v === 'quarterly' || v === 'yearly'
@@ -472,6 +486,18 @@ function classifyRpcError(message: string): { code: PaymentOrderErrorCode; frien
       code: 'PLAN_NOT_PURCHASABLE',
       friendly:
         'Hệ thống hiện chưa mở thanh toán thương mại cho gói này. Đơn hàng chỉ tạo chính thức khi EduFlow hoàn tất mở bán.',
+    };
+  }
+  if (upper.includes('ORDER_CREATION_DISABLED')) {
+    return {
+      code: 'ORDER_CREATION_DISABLED',
+      friendly: 'Hệ thống hiện đang tạm khóa tạo đơn thanh toán mới.',
+    };
+  }
+  if (upper.includes('CYCLE_NOT_PURCHASABLE')) {
+    return {
+      code: 'CYCLE_NOT_PURCHASABLE',
+      friendly: 'Chu kỳ thanh toán này hiện đang tạm ngưng mở bán. Vui lòng chọn chu kỳ khác.',
     };
   }
   if (upper.includes('CREDIT_EXCEEDS_TARGET') || upper.includes('ZERO_AMOUNT_UPGRADE')) {
@@ -871,6 +897,18 @@ function classifyEdgeFunctionError(
     return {
       code: 'PLAN_NOT_PURCHASABLE',
       friendly: 'Gói dịch vụ hiện chưa mở thanh toán thương mại.',
+    };
+  }
+  if (upper.includes('ORDER_CREATION_DISABLED')) {
+    return {
+      code: 'ORDER_CREATION_DISABLED',
+      friendly: 'Hệ thống hiện đang tạm khóa tạo đơn thanh toán mới.',
+    };
+  }
+  if (upper.includes('CYCLE_NOT_PURCHASABLE')) {
+    return {
+      code: 'CYCLE_NOT_PURCHASABLE',
+      friendly: 'Chu kỳ thanh toán này hiện đang tạm ngưng mở bán.',
     };
   }
   if (upper.includes('ORDER_EXPIRED')) {

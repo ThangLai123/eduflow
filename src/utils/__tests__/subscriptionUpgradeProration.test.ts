@@ -70,7 +70,7 @@ describe('EduFlow V2 – Subscription Upgrade & Proration (Web UI, Services, Edg
   it('4. Proposed Migration 14 giữ nguyên bảng giá chính thức, bật RLS cho subscription_paid_segments và có rollback script', () => {
     const mig14Path = path.join(
       WEB_ROOT,
-      'supabase/migrations/proposed/20261130_14_v2_subscription_upgrade_proration.sql'
+      'supabase/migrations/20261130_14_v2_subscription_upgrade_proration.sql'
     );
     expect(fs.existsSync(mig14Path)).toBe(true);
     const sql = fs.readFileSync(mig14Path, 'utf8');

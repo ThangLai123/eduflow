@@ -115,6 +115,7 @@ export interface PublicPlanRecord {
   priceYearlyVnd: number | null;
   isPublic: boolean;
   isPurchasable: boolean;
+  purchasableCycles?: Array<'monthly' | 'quarterly' | 'yearly'>;
   aiDailyLimit: number;
   aiMonthlyLimit: number;
   ownFeatureCodes: FeatureCode[];
@@ -533,7 +534,7 @@ export async function getPublicPlans(
     const primaryRes = await db
       .from('subscription_plans')
       .select(
-        'id, code, name, description, tier_level, price_monthly_vnd, price_quarterly_vnd, price_yearly_vnd, is_public, is_purchasable, ai_daily_limit, ai_monthly_limit, plan_features(feature_code, enabled)'
+        'id, code, name, description, tier_level, price_monthly_vnd, price_quarterly_vnd, price_yearly_vnd, is_public, is_purchasable, purchasable_cycles, ai_daily_limit, ai_monthly_limit, plan_features(feature_code, enabled)'
       )
       .eq('is_public', true)
       .order('tier_level', { ascending: true });
@@ -541,12 +542,13 @@ export async function getPublicPlans(
     let data: Record<string, unknown>[] | null = primaryRes.data as Record<string, unknown>[] | null;
     let error = primaryRes.error;
 
-    // Tương thích an toàn khi DB chưa áp Migration 06 (chưa có cột price_quarterly_vnd)
+    // Tương thích an toàn khi DB chưa có cột `purchasable_cycles` hoặc `price_quarterly_vnd`
     if (
       error &&
       (error.code === '42703' ||
         error.code === 'PGRST204' ||
-        String(error.message || '').includes('price_quarterly_vnd'))
+        String(error.message || '').includes('price_quarterly_vnd') ||
+        String(error.message || '').includes('purchasable_cycles'))
     ) {
       const legacyRes = await db
         .from('subscription_plans')
@@ -584,6 +586,12 @@ export async function getPublicPlans(
           typeof row.price_yearly_vnd === 'number' ? row.price_yearly_vnd : null,
         isPublic: Boolean(row.is_public),
         isPurchasable: Boolean(row.is_purchasable),
+        purchasableCycles: Array.isArray(row.purchasable_cycles)
+          ? row.purchasable_cycles.filter(
+              (c): c is 'monthly' | 'quarterly' | 'yearly' =>
+                c === 'monthly' || c === 'quarterly' || c === 'yearly'
+            )
+          : ['monthly', 'quarterly', 'yearly'],
         aiDailyLimit: Math.max(0, Number(row.ai_daily_limit ?? 0)),
         aiMonthlyLimit: Math.max(0, Number(row.ai_monthly_limit ?? 0)),
         ownFeatureCodes,

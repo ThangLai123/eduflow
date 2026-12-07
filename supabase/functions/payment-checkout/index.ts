@@ -298,7 +298,11 @@ serve(async (req: Request) => {
       const upper = (orderRpcError.message || '').toUpperCase();
       const errorCode = upper.includes('PLAN_NOT_PURCHASABLE')
         ? 'PLAN_NOT_PURCHASABLE'
-        : upper.includes('DOWNGRADE_NOT_SUPPORTED')
+        : upper.includes('ORDER_CREATION_DISABLED')
+          ? 'ORDER_CREATION_DISABLED'
+          : upper.includes('CYCLE_NOT_PURCHASABLE')
+            ? 'CYCLE_NOT_PURCHASABLE'
+            : upper.includes('DOWNGRADE_NOT_SUPPORTED')
           ? 'DOWNGRADE_NOT_SUPPORTED'
           : upper.includes('FREE_DOWNGRADE_NOT_SUPPORTED')
             ? 'FREE_DOWNGRADE_NOT_SUPPORTED'
@@ -342,7 +346,10 @@ serve(async (req: Request) => {
                                                 ? 'IDEMPOTENCY_CONFLICT'
                                                 : 'ORDER_CREATION_FAILED';
       const status =
-        errorCode === 'PLAN_NOT_PURCHASABLE' || errorCode === 'PROMO_AUDIENCE_INELIGIBLE'
+        errorCode === 'PLAN_NOT_PURCHASABLE' ||
+        errorCode === 'ORDER_CREATION_DISABLED' ||
+        errorCode === 'CYCLE_NOT_PURCHASABLE' ||
+        errorCode === 'PROMO_AUDIENCE_INELIGIBLE'
           ? 403
           : errorCode === 'DOWNGRADE_NOT_SUPPORTED' ||
               errorCode === 'FREE_DOWNGRADE_NOT_SUPPORTED' ||
