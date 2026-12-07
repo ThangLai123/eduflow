@@ -549,7 +549,7 @@ function classifyRpcError(message: string): { code: PaymentOrderErrorCode; frien
   if (upper.includes('COULD NOT FIND THE FUNCTION') || upper.includes('42883')) {
     return {
       code: 'RPC_NOT_DEPLOYED',
-      friendly: 'Migration 08 (RPC đơn hàng) chưa được áp dụng lên máy chủ cơ sở dữ liệu.',
+      friendly: 'Hệ thống thanh toán đang được cập nhật. Vui lòng thử lại sau.',
     };
   }
   return {
@@ -895,6 +895,12 @@ function classifyEdgeFunctionError(
     return {
       code: 'PAYOS_CREATE_FAILED',
       friendly: fallbackMessage || 'Không thể khởi tạo phiên thanh toán payOS lúc này.',
+    };
+  }
+  if (upper.includes('CHECKOUT_IN_PROGRESS')) {
+    return {
+      code: 'UNKNOWN_ERROR',
+      friendly: 'Phiên thanh toán cho đơn hàng này đang được khởi tạo. Vui lòng thử lại sau vài giây.',
     };
   }
   return classifyRpcError(fallbackMessage);

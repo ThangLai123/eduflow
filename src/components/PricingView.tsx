@@ -380,7 +380,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
             <ArrowRight className="h-4 w-4 shrink-0" />
           </button>
           <p className="text-[11px] text-slate-500 text-center">
-            Giá trị còn lại của gói BASIC được khấu trừ vào chi phí nâng cấp PLUS.
+            Khấu trừ giá trị BASIC chưa sử dụng.
           </p>
         </div>
       );

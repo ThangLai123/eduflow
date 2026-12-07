@@ -1,16 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
   Clock,
   CreditCard,
-  FileText,
   Info,
   Loader2,
   Lock,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
+  X,
 } from 'lucide-react';
 import {
   BILLING_CYCLE_OPTIONS,
@@ -48,8 +49,8 @@ interface SubscriptionCheckoutViewProps {
   isPurchasable: boolean;
   checkoutEligibility?: CheckoutEligibility | null;
   requestType: SubscriptionRequestType;
-  teacherName: string;
-  teacherEmail: string;
+  teacherName?: string;
+  teacherEmail?: string;
   currentPlanCode: SubscriptionPlanCode;
   currentPlanName: string;
   currentExpiresAt: string | null;
@@ -59,6 +60,14 @@ interface SubscriptionCheckoutViewProps {
   onOrderCreated?: (order: PaymentOrderRecord) => void;
   onNavigate?: (tab: NavTab) => void;
 }
+
+const PLUS_UPGRADE_BENEFITS = [
+  'Toàn bộ quyền lợi BASIC',
+  'Trợ lý thuyết giảng AI',
+  'Hỏi đáp nhanh trên lớp',
+  'Tạo đề kiểm tra thông minh',
+  'Ma trận, đáp án và hướng dẫn chấm',
+] as const;
 
 function formatDateViShort(iso: string | null | undefined): string {
   if (!iso) return '';
@@ -76,14 +85,38 @@ function formatDateViShort(iso: string | null | undefined): string {
   }
 }
 
+function formatRemainingDurationVi(
+  remainingSeconds: number | null | undefined,
+  expiryIso?: string | null
+): string {
+  let secs = typeof remainingSeconds === 'number' && Number.isFinite(remainingSeconds) ? remainingSeconds : null;
+  if (secs === null && expiryIso) {
+    const ms = new Date(expiryIso).getTime() - Date.now();
+    secs = Number.isFinite(ms) ? Math.max(0, ms / 1000) : null;
+  }
+  if (secs === null) return '—';
+  if (secs <= 0) return 'Đã hết hạn';
+
+  const totalMinutes = Math.floor(secs / 60);
+  const totalHours = Math.floor(totalMinutes / 60);
+  const days = Math.floor(totalHours / 24);
+  const remHours = totalHours % 24;
+
+  if (days >= 1) {
+    return remHours > 0 ? `${days} ngày ${remHours} giờ` : `${days} ngày`;
+  }
+  if (totalHours >= 1) {
+    return `${totalHours} giờ`;
+  }
+  return 'Dưới 1 giờ';
+}
+
 export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> = ({
   plan,
   billingCycle,
   isPurchasable,
   checkoutEligibility,
   requestType,
-  teacherName,
-  teacherEmail,
   currentPlanCode,
   currentPlanName,
   currentExpiresAt,
@@ -105,6 +138,9 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
 
   const [serverQuote, setServerQuote] = useState<UpgradeQuoteResult | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState(false);
+  const [quoteRetrySeed, setQuoteRetrySeed] = useState(0);
+  const quoteSeqRef = useRef(0);
 
   const resolvedAmountVnd = useMemo(() => {
     if (billingCycle === 'monthly') return plan.priceMonthlyVnd ?? 0;
@@ -114,21 +150,32 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
 
   const durationMonths = BILLING_CYCLE_MONTHS[billingCycle];
   const cycleLabel =
-    billingCycle === 'monthly' ? '1 tháng' : billingCycle === 'quarterly' ? '3 tháng' : '1 năm (12 tháng)';
+    billingCycle === 'monthly' ? '1 tháng' : billingCycle === 'quarterly' ? '3 tháng' : '1 năm';
 
-  // Lấy báo giá chính thức phía server (bao gồm khấu trừ BASIC còn lại + ưu đãi hợp lệ)
+  const isUpgradeIntent =
+    requestType === 'upgrade' ||
+    (currentPlanCode === 'basic' && plan.code === 'plus' && Boolean(currentExpiresAt));
+
+  // Lấy báo giá xác thực từ Backend; chống response cũ ghi đè response mới bằng quoteSeqRef
   const loadServerQuote = useCallback(
     async (cycle: BillingCycle, promoCode: string | null) => {
       if (plan.code !== 'basic' && plan.code !== 'plus') return;
+      const seq = ++quoteSeqRef.current;
       setQuoteLoading(true);
+      setQuoteError(false);
+
       const res = await getMyUpgradeQuote({
         targetPlanCode: plan.code,
         billingCycle: cycle,
         promotionCode: promoCode,
       });
+
+      if (seq !== quoteSeqRef.current) return;
       setQuoteLoading(false);
+
       if (res.ok && res.data.ok) {
         setServerQuote(res.data);
+        setQuoteError(false);
         if (promoCode && !res.data.promoApplied && res.data.promoErrorMessage) {
           setPromoFeedback(res.data.promoErrorMessage);
         } else if (res.data.promoApplied && res.data.promoDiscountVnd > 0) {
@@ -136,40 +183,54 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
             `Đã áp dụng ưu đãi "${res.data.promotionName || res.data.promotionCode}" (-${formatVndAmount(res.data.promoDiscountVnd)}).`
           );
         }
-      } else {
-        setServerQuote(null);
+        return;
       }
+
+      setServerQuote(null);
+      if (!res.ok && res.errorCode === 'RPC_NOT_DEPLOYED' && !isUpgradeIntent) {
+        // Fallback chỉ cho đăng ký mới/gia hạn ở môi trường chưa triển khai báo giá nâng cấp;
+        // tuyệt đối KHÔNG fallback sang nguyên giá PLUS cho luồng nâng cấp BASIC -> PLUS.
+        setQuoteError(false);
+        return;
+      }
+      setQuoteError(true);
     },
-    [plan.code]
+    [plan.code, isUpgradeIntent]
   );
 
   useEffect(() => {
     void loadServerQuote(billingCycle, appliedPromoCode);
-  }, [billingCycle, appliedPromoCode, loadServerQuote]);
+  }, [billingCycle, appliedPromoCode, quoteRetrySeed, loadServerQuote]);
 
   const isUpgradeFromActiveBasic =
-    (serverQuote?.actionType === 'upgrade') ||
-    (currentPlanCode === 'basic' && plan.code === 'plus' && Boolean(currentExpiresAt));
+    serverQuote?.actionType === 'upgrade' || isUpgradeIntent;
 
   const isDowngradeFromActivePlus =
-    (serverQuote?.blockCode === 'DOWNGRADE_NOT_SUPPORTED') ||
+    serverQuote?.blockCode === 'DOWNGRADE_NOT_SUPPORTED' ||
     (!hasTemporaryOverride && currentPlanCode === 'plus' && plan.code === 'basic' && Boolean(currentExpiresAt));
+
+  const hasValidQuote = Boolean(serverQuote && serverQuote.ok && !quoteError);
+  const hasMissingRequiredUpgradeQuote = Boolean(
+    isUpgradeFromActiveBasic && (quoteError || (!quoteLoading && !hasValidQuote))
+  );
 
   const effectiveBasePriceVnd = serverQuote?.basePriceVnd ?? resolvedAmountVnd;
   const effectivePromoDiscountVnd = serverQuote
     ? serverQuote.promoDiscountVnd
-    : promoPreview?.applied
+    : !isUpgradeFromActiveBasic && promoPreview?.applied
       ? promoPreview.discountAmountVnd
       : 0;
   const effectiveProrationCreditVnd = serverQuote?.prorationCreditVnd ?? 0;
   const effectiveFinalAmountVnd = serverQuote
     ? serverQuote.finalAmountVnd
-    : promoPreview && promoPreview.ok && promoPreview.applied
+    : !isUpgradeFromActiveBasic && promoPreview && promoPreview.ok && promoPreview.applied
       ? promoPreview.finalAmountVnd
       : resolvedAmountVnd;
 
   const isQuoteBlocked = Boolean(
     isDowngradeFromActivePlus ||
+    quoteError ||
+    hasMissingRequiredUpgradeQuote ||
     (serverQuote && !serverQuote.eligible) ||
     serverQuote?.hasPendingConflict
   );
@@ -187,71 +248,102 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
   );
 
   const handleCycleChange = (nextCycle: BillingCycle) => {
+    if (nextCycle === billingCycle) return;
     onChangeBillingCycle(nextCycle);
     setIdempotencyKey(createClientRequestId());
     setErrorMessage(null);
     setCreatedOrder(null);
     setPromoPreview(null);
-    setPromoFeedback(null);
+    if (!appliedPromoCode) {
+      setPromoFeedback(null);
+    }
   };
 
   const handleApplyPromoCode = async () => {
     if (plan.code !== 'basic' && plan.code !== 'plus') return;
     const normalized = promoCodeInput.trim().toUpperCase() || null;
+    if (!normalized) {
+      handleRemovePromoCode();
+      return;
+    }
+
+    const seq = ++quoteSeqRef.current;
     setPromoChecking(true);
     setPromoFeedback(null);
+    setErrorMessage(null);
 
-    // Ưu tiên tính trực tiếp qua get_my_upgrade_quote (đồng bộ cả ưu đãi + khấu trừ BASIC)
     const quoteRes = await getMyUpgradeQuote({
       targetPlanCode: plan.code,
       billingCycle,
       promotionCode: normalized,
     });
+
+    if (seq !== quoteSeqRef.current) return;
+
     if (quoteRes.ok && quoteRes.data.ok) {
       setPromoChecking(false);
+      setQuoteError(false);
       setServerQuote(quoteRes.data);
-      setAppliedPromoCode(normalized);
       setIdempotencyKey(createClientRequestId());
       if (quoteRes.data.promoApplied && quoteRes.data.promoDiscountVnd > 0) {
+        setAppliedPromoCode(normalized);
         setPromoFeedback(
-          `Đã áp dụng ưu đãi "${quoteRes.data.promotionName}" (-${formatVndAmount(quoteRes.data.promoDiscountVnd)}).`
+          `Đã áp dụng ưu đãi "${quoteRes.data.promotionName || normalized}" (-${formatVndAmount(quoteRes.data.promoDiscountVnd)}).`
         );
-      } else if (quoteRes.data.promoErrorMessage) {
-        setPromoFeedback(quoteRes.data.promoErrorMessage);
       } else {
-        setPromoFeedback('Chưa có chương trình ưu đãi phù hợp cho chu kỳ này.');
+        setAppliedPromoCode(null);
+        setPromoFeedback(
+          quoteRes.data.promoErrorMessage || 'Mã ưu đãi chưa phù hợp cho chu kỳ này.'
+        );
       }
       return;
     }
 
-    // Fallback cho môi trường chưa áp dụng Migration 14
-    const res = await previewPromotionServer({
-      planCode: plan.code,
-      billingCycle,
-      promotionCode: normalized,
-      fallbackOriginalAmountVnd: resolvedAmountVnd,
-    });
+    if (!quoteRes.ok && quoteRes.errorCode === 'RPC_NOT_DEPLOYED' && !isUpgradeFromActiveBasic) {
+      const res = await previewPromotionServer({
+        planCode: plan.code,
+        billingCycle,
+        promotionCode: normalized,
+        fallbackOriginalAmountVnd: resolvedAmountVnd,
+      });
+      if (seq !== quoteSeqRef.current) return;
+      setPromoChecking(false);
+      if (!res.ok || !res.applied) {
+        setPromoPreview(null);
+        setAppliedPromoCode(null);
+        setPromoFeedback(res.message || 'Mã ưu đãi không hợp lệ.');
+        return;
+      }
+      setPromoPreview(res);
+      setAppliedPromoCode(normalized);
+      setIdempotencyKey(createClientRequestId());
+      setPromoFeedback(`Đã áp dụng ưu đãi "${res.promotionName}" (-${formatVndAmount(res.discountAmountVnd)}).`);
+      return;
+    }
+
     setPromoChecking(false);
-    if (!res.ok) {
-      setPromoPreview(null);
-      setPromoFeedback(res.message || 'Mã ưu đãi không hợp lệ.');
-      return;
-    }
-    if (!res.applied) {
-      setPromoPreview(null);
-      setPromoFeedback('Chưa có chương trình ưu đãi phù hợp cho chu kỳ này.');
-      return;
-    }
-    setPromoPreview(res);
-    setAppliedPromoCode(normalized);
+    setServerQuote(null);
+    setQuoteError(true);
+    setPromoFeedback(null);
+  };
+
+  const handleRemovePromoCode = () => {
+    setPromoCodeInput('');
+    setAppliedPromoCode(null);
+    setPromoPreview(null);
+    setPromoFeedback(null);
     setIdempotencyKey(createClientRequestId());
-    setPromoFeedback(`Đã áp dụng ưu đãi "${res.promotionName}" (-${formatVndAmount(res.discountAmountVnd)}).`);
+    setQuoteRetrySeed((v) => v + 1);
   };
 
   const handleConfirmOrder = async () => {
     setErrorMessage(null);
     if (isDowngradeFromActivePlus) {
       setErrorMessage('Bạn có thể đăng ký BASIC sau khi gói PLUS hết hạn.');
+      return;
+    }
+    if (quoteError || (isUpgradeFromActiveBasic && !hasValidQuote)) {
+      setErrorMessage('Chưa thể tính chi phí nâng cấp. Vui lòng thử lại.');
       return;
     }
     if (serverQuote && !serverQuote.eligible) {
@@ -265,9 +357,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
       return;
     }
     if (!checkoutAccess.allowed) {
-      setErrorMessage(
-        'Hệ thống chưa mở thanh toán thương mại cho gói/chu kỳ này. Chỉ tài khoản được cấp quyền kiểm thử hợp lệ mới có thể tạo đơn thanh toán.'
-      );
+      setErrorMessage('Hệ thống chưa mở thanh toán thương mại cho gói/chu kỳ này.');
       return;
     }
     if (plan.code !== 'basic' && plan.code !== 'plus') return;
@@ -306,7 +396,6 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
     onOrderCreated?.(res.data);
   };
 
-  // Khi đơn hàng đã đạt trạng thái kết thúc hoặc chờ đối soát -> hiển thị màn hình kết quả xác thực từ máy chủ
   if (createdOrder && isTerminalPaymentStatus(createdOrder.status)) {
     return (
       <PaymentResultView
@@ -318,14 +407,16 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
     );
   }
 
-  // Khi đơn pending đã có phiên thanh toán payOS thật -> hiển thị màn hình VietQR
   if (createdOrder && (createdOrder.checkoutUrl || createdOrder.qrCode)) {
     return (
       <div className="max-w-4xl mx-auto space-y-4">
         <PayosQrCheckoutPanel
           order={createdOrder}
           onOrderUpdated={setCreatedOrder}
-          onBackToSummary={() => setCreatedOrder(null)}
+          onBackToSummary={() => {
+            setCreatedOrder(null);
+            setQuoteRetrySeed((v) => v + 1);
+          }}
         />
       </div>
     );
@@ -339,21 +430,26 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
 
   const projectedExpiryLabel = formatDateViShort(serverQuote?.projectedExpiresAt);
   const currentExpiryLabel = formatDateViShort(serverQuote?.currentExpiresAt || currentExpiresAt);
+  const remainingDurationLabel = formatRemainingDurationVi(
+    serverQuote?.remainingSeconds,
+    serverQuote?.currentExpiresAt || currentExpiresAt
+  );
+  const benefitItems = isUpgradeFromActiveBasic ? [...PLUS_UPGRADE_BENEFITS] : plan.highlights;
 
   return (
-    <div className="max-w-4xl mx-auto space-y-4">
+    <div className="max-w-4xl mx-auto space-y-3 pb-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           onClick={onBack}
-          className="min-h-[44px] sm:min-h-0 sm:h-9 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-bold text-slate-700 inline-flex items-center gap-2 cursor-pointer"
+          className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Quay lại bảng giá</span>
         </button>
 
         <span
-          className={`px-3 py-1 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 ${
+          className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1.5 ${
             checkoutAccess.allowed
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-amber-50 border-amber-200 text-amber-800'
@@ -361,58 +457,71 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
         >
           {checkoutAccess.allowed ? <ShieldCheck className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
           <span>
-            {checkoutAccess.mode === 'allowlist'
-              ? 'Kiểm thử payOS giới hạn (Allowlist)'
-              : checkoutAccess.mode === 'public'
-                ? 'Sẵn sàng thanh toán payOS'
-                : 'Chưa mở thanh toán thương mại'}
+            {checkoutAccess.allowed ? 'Sẵn sàng thanh toán payOS' : 'Chưa mở thanh toán'}
           </span>
         </span>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
-        <div>
-          <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
-            {isUpgradeFromActiveBasic ? 'Nâng cấp gói lên EduFlow PLUS' : `Xác nhận ${effectiveActionLabel.toLowerCase()} EduFlow`}
-          </h2>
-          {isUpgradeFromActiveBasic && (
-            <p className="text-xs text-primary font-medium mt-1">
-              Giá trị còn lại của gói BASIC được khấu trừ vào chi phí nâng cấp PLUS.
-            </p>
-          )}
-        </div>
-
-        {/* 1. Thông tin tài khoản */}
-        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+        {/* 1. Tiêu đề & mô tả ngắn */}
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <p className="text-slate-500">Giáo viên</p>
-            <p className="font-bold text-slate-900 break-words">{teacherName || 'Giáo viên EduFlow'}</p>
-          </div>
-          <div>
-            <p className="text-slate-500">Email tài khoản</p>
-            <p className="font-semibold text-slate-800 break-all">{teacherEmail || '—'}</p>
-          </div>
-          <div>
-            <p className="text-slate-500">Gói hiện tại</p>
-            <p className="font-bold text-indigo-700">
-              {serverQuote?.currentPlanName || currentPlanName}
-              {currentExpiryLabel && currentPlanCode !== 'free' ? ` (đến ${currentExpiryLabel})` : ''}
+            <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+              {isUpgradeFromActiveBasic ? 'Nâng cấp lên EduFlow PLUS' : `Xác nhận ${effectiveActionLabel.toLowerCase()} EduFlow`}
+            </h2>
+            <p className="text-xs text-slate-600 mt-0.5">
+              {isUpgradeFromActiveBasic
+                ? 'Khấu trừ giá trị BASIC chưa sử dụng.'
+                : `Đăng ký chu kỳ ${cycleLabel} cho gói ${plan.name}.`}
             </p>
           </div>
+          <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold">
+            {effectiveActionLabel}
+          </span>
         </div>
 
-        {/* 2. Chọn chu kỳ & Tóm tắt thanh toán */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-          <div className="md:col-span-6 p-4 rounded-xl border border-slate-200 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900">Gói: {plan.name}</h3>
-              <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold">
-                {effectiveActionLabel}
-              </span>
-            </div>
+        {/* 2. Thông tin gói hiện tại (không lặp lại họ tên & email) */}
+        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          <div className="min-w-0">
+            <p className="text-[11px] text-slate-500">Gói hiện tại</p>
+            <p className="font-bold text-indigo-700 mt-0.5">
+              {serverQuote?.currentPlanCode ? serverQuote.currentPlanCode.toUpperCase() : currentPlanCode.toUpperCase() || currentPlanName}
+            </p>
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] text-slate-500">Ngày hết hạn</p>
+            <p className="font-semibold text-slate-900 mt-0.5">
+              {currentExpiryLabel && currentPlanCode !== 'free' ? currentExpiryLabel : 'Không giới hạn'}
+            </p>
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] text-slate-500">Thời gian còn lại</p>
+            <p className="font-semibold text-slate-900 mt-0.5">
+              {currentPlanCode !== 'free' && currentExpiryLabel ? remainingDurationLabel : '—'}
+            </p>
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] text-slate-500">Giá trị được khấu trừ</p>
+            <p className="font-bold text-primary mt-0.5 tabular-nums">
+              {!isUpgradeFromActiveBasic
+                ? '0 VND'
+                : quoteLoading
+                  ? 'Đang tính...'
+                  : hasValidQuote
+                    ? formatVndAmount(effectiveProrationCreditVnd)
+                    : '—'}
+            </p>
+          </div>
+        </div>
 
+        {/* 3 & 4 & 5. Bố cục hai cột Desktop / một cột Mobile: Chu kỳ + Quyền lợi vs Tóm tắt thanh toán */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5">
+          {/* Cột trái: Chu kỳ nâng cấp & Quyền lợi */}
+          <div className="md:col-span-6 p-3.5 sm:p-4 rounded-xl border border-slate-200 space-y-3.5 min-w-0">
             <div className="space-y-1.5">
-              <p className="text-xs font-semibold text-slate-600">Chọn chu kỳ mới:</p>
+              <p className="text-xs font-bold text-slate-800">
+                {isUpgradeFromActiveBasic ? 'Chu kỳ nâng cấp' : 'Chu kỳ sử dụng'}
+              </p>
               <div className="grid grid-cols-3 gap-2">
                 {BILLING_CYCLE_OPTIONS.map((opt) => {
                   const active = billingCycle === opt.value;
@@ -421,10 +530,10 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
                       key={opt.value}
                       type="button"
                       onClick={() => handleCycleChange(opt.value)}
-                      className={`min-h-[44px] px-2 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                      className={`min-h-[44px] sm:min-h-0 sm:h-9 px-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
                         active
-                          ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-                          : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                          ? 'border-primary bg-blue-50 text-primary shadow-2xs'
+                          : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
                       }`}
                     >
                       {opt.label}
@@ -434,11 +543,13 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
               </div>
             </div>
 
-            <div className="space-y-1.5 pt-1">
-              <p className="text-xs font-semibold text-slate-600">Quyền lợi chính:</p>
-              <ul className="space-y-1 text-xs text-slate-700">
-                {plan.highlights.map((h, i) => (
-                  <li key={i} className="flex items-start gap-1.5">
+            <div className="space-y-1.5 pt-1 border-t border-slate-100">
+              <p className="text-xs font-bold text-slate-800">
+                {plan.code === 'plus' ? 'Quyền lợi PLUS' : 'Quyền lợi gói'}
+              </p>
+              <ul className="space-y-1.5 text-xs text-slate-700">
+                {benefitItems.map((h, i) => (
+                  <li key={i} className="flex items-start gap-2">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
                     <span>{h}</span>
                   </li>
@@ -447,62 +558,50 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
             </div>
           </div>
 
-          <div className="md:col-span-6 p-4 rounded-xl bg-indigo-50/50 border border-indigo-200 flex flex-col justify-between gap-3">
-            <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between">
+          {/* Cột phải: Tóm tắt thanh toán */}
+          <div className="md:col-span-6 p-3.5 sm:p-4 rounded-xl bg-slate-50/90 border border-slate-200 flex flex-col justify-between gap-3 min-w-0">
+            <div className="space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-900">Tóm tắt thanh toán</h3>
-                {quoteLoading && (
-                  <span className="inline-flex items-center gap-1 text-[11px] text-primary font-medium">
+                {(quoteLoading || promoChecking) && (
+                  <span className="inline-flex items-center gap-1 text-[11px] text-primary font-semibold">
                     <Loader2 className="w-3 h-3 animate-spin" />
                     Đang tính...
                   </span>
                 )}
               </div>
 
-              {isUpgradeFromActiveBasic && (
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-600">Gói hiện tại</span>
-                  <span className="font-semibold text-slate-800">{serverQuote?.currentPlanName || 'BASIC'}</span>
-                </div>
-              )}
-
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-600">{isUpgradeFromActiveBasic ? 'Gói nâng cấp' : 'Gói dịch vụ'}</span>
-                <span className="font-bold text-slate-900">{plan.name}</span>
-              </div>
-
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-600">Chu kỳ mới</span>
-                <span className="font-bold text-slate-900">{cycleLabel}</span>
-              </div>
-
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-600">Thời hạn dự kiến</span>
-                <span className="font-semibold text-slate-800 text-right">
-                  {projectedExpiryLabel
-                    ? `Đến ${projectedExpiryLabel} (${durationMonths} tháng)`
-                    : `${durationMonths} tháng kể từ khi kích hoạt`}
-                </span>
-              </div>
-
-              {/* Ô nhập mã ưu đãi (kiểm tra & tính giá từ máy chủ) */}
-              <div className="pt-1.5 space-y-1.5">
-                <div className="flex gap-1.5">
+              {/* Mã ưu đãi */}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5">
                   <input
                     type="text"
                     value={promoCodeInput}
                     onChange={(e) => setPromoCodeInput(e.target.value.toUpperCase())}
-                    placeholder="Nhập mã ưu đãi (nếu có)"
-                    className="flex-1 min-h-[40px] sm:min-h-0 sm:h-8 rounded-lg border border-indigo-200 bg-white px-2.5 text-xs font-mono uppercase focus:border-indigo-500 focus:outline-none"
+                    placeholder="Mã ưu đãi (nếu có)"
+                    aria-label="Mã ưu đãi"
+                    className="flex-1 min-w-0 min-h-[40px] sm:min-h-0 sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-mono uppercase focus:border-primary focus:outline-none"
                   />
                   <button
                     type="button"
-                    disabled={promoChecking}
+                    disabled={promoChecking || quoteLoading}
                     onClick={() => void handleApplyPromoCode()}
-                    className="min-h-[40px] sm:min-h-0 sm:h-8 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                    className="min-h-[40px] sm:min-h-0 sm:h-8 px-3 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold disabled:opacity-50 shrink-0 cursor-pointer"
                   >
-                    {promoChecking ? 'Kiểm tra...' : 'Áp dụng'}
+                    Áp dụng
                   </button>
+                  {(appliedPromoCode || promoCodeInput.trim()) && (
+                    <button
+                      type="button"
+                      disabled={promoChecking || quoteLoading}
+                      onClick={handleRemovePromoCode}
+                      aria-label="Xóa mã ưu đãi"
+                      title="Xóa mã ưu đãi"
+                      className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:h-8 sm:w-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-600 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
                 {promoFeedback && (
                   <p
@@ -515,46 +614,105 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
                 )}
               </div>
 
-              {/* Chi tiết giá: Giá gói mới -> Ưu đãi -> Khấu trừ BASIC -> Tổng thanh toán */}
-              <div className="space-y-1.5 border-t border-indigo-200/70 pt-2">
+              {/* Chi tiết chi phí */}
+              <div className="space-y-1.5 border-t border-slate-200 pt-2">
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-600">Giá gói {plan.code.toUpperCase()}</span>
-                  <span className="font-semibold text-slate-900">{formatVndAmount(effectiveBasePriceVnd)}</span>
+                  <span className="font-semibold text-slate-900 tabular-nums">
+                    {formatVndAmount(effectiveBasePriceVnd)}
+                  </span>
                 </div>
 
-                {effectivePromoDiscountVnd > 0 && (
-                  <div className="flex justify-between gap-2 text-emerald-700 font-semibold">
-                    <span>Ưu đãi{serverQuote?.promotionCode ? ` (${serverQuote.promotionCode})` : ''}</span>
-                    <span>-{formatVndAmount(effectivePromoDiscountVnd)}</span>
+                {(isUpgradeFromActiveBasic || effectiveProrationCreditVnd > 0) && (
+                  <div className="flex justify-between gap-2 text-primary font-semibold">
+                    <span>Khấu trừ BASIC</span>
+                    <span className="tabular-nums">
+                      {quoteLoading
+                        ? 'Đang tính...'
+                        : hasValidQuote
+                          ? `-${formatVndAmount(effectiveProrationCreditVnd)}`
+                          : '—'}
+                    </span>
                   </div>
                 )}
 
-                {effectiveProrationCreditVnd > 0 && (
-                  <div className="flex justify-between gap-2 text-primary font-semibold">
-                    <span>Khấu trừ BASIC còn lại</span>
-                    <span>-{formatVndAmount(effectiveProrationCreditVnd)}</span>
-                  </div>
-                )}
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-600">
+                    Mã ưu đãi{serverQuote?.promoApplied && serverQuote.promotionCode ? ` (${serverQuote.promotionCode})` : ''}
+                  </span>
+                  <span
+                    className={`font-semibold tabular-nums ${
+                      effectivePromoDiscountVnd > 0 ? 'text-emerald-700' : 'text-slate-500'
+                    }`}
+                  >
+                    {effectivePromoDiscountVnd > 0
+                      ? `-${formatVndAmount(effectivePromoDiscountVnd)}`
+                      : 'Không áp dụng'}
+                  </span>
+                </div>
+
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-600">Thời hạn gói mới</span>
+                  <span className="font-semibold text-slate-900">{cycleLabel}</span>
+                </div>
+
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-600">Ngày hết hạn dự kiến</span>
+                  <span className="font-semibold text-slate-900 text-right">
+                    {quoteLoading
+                      ? 'Đang tính...'
+                      : hasValidQuote && projectedExpiryLabel
+                        ? projectedExpiryLabel
+                        : !isUpgradeFromActiveBasic
+                          ? `${durationMonths} tháng từ khi kích hoạt`
+                          : '—'}
+                  </span>
+                </div>
               </div>
 
-              <div className="border-t border-indigo-200 pt-2.5 flex items-baseline justify-between gap-2">
-                <span className="text-xs font-bold text-slate-800">Tổng thanh toán</span>
-                <span className="text-lg font-extrabold text-indigo-700 tabular-nums">
-                  {formatVndAmount(effectiveFinalAmountVnd)}
+              {/* Tổng thanh toán */}
+              <div className="border-t border-slate-200 pt-2.5 flex items-baseline justify-between gap-2">
+                <span className="text-xs font-bold text-slate-900">Tổng thanh toán</span>
+                <span className="text-lg font-extrabold text-primary tabular-nums">
+                  {quoteLoading
+                    ? 'Đang tính...'
+                    : hasMissingRequiredUpgradeQuote
+                      ? '—'
+                      : formatVndAmount(effectiveFinalAmountVnd)}
                 </span>
               </div>
+
+              {/* Cảnh báo khi báo giá nâng cấp lỗi / chưa tải được (tuyệt đối không hiện nguyên giá PLUS) */}
+              {hasMissingRequiredUpgradeQuote && !quoteLoading && (
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] flex items-center justify-between gap-2">
+                  <div className="flex items-start gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span className="font-semibold">
+                      Chưa thể tính chi phí nâng cấp. Vui lòng thử lại.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setQuoteRetrySeed((v) => v + 1)}
+                    className="px-2 py-1 rounded border border-rose-300 bg-white hover:bg-rose-100 text-rose-800 font-bold shrink-0 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>Thử lại</span>
+                  </button>
+                </div>
+              )}
             </div>
 
-            <div className="text-[11px] text-slate-600 flex items-start gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
-              <span>Số tiền chính thức và giá trị khấu trừ được xác thực hoàn toàn phía máy chủ.</span>
+            <div className="text-[11px] text-slate-500 flex items-start gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
+              <span>Số tiền và thời hạn được xác thực trực tiếp phía máy chủ.</span>
             </div>
           </div>
         </div>
 
         {/* Cảnh báo hạ gói PLUS -> BASIC */}
         {isDowngradeFromActivePlus && (
-          <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
             <Info className="w-4 h-4 shrink-0 mt-0.5" />
             <span>
               Bạn có thể đăng ký BASIC sau khi gói PLUS hết hạn
@@ -563,20 +721,21 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
           </div>
         )}
 
-        {/* Trường hợp giá trị BASIC còn lại >= giá PLUS hoặc thấp hơn ngưỡng payOS 2.000đ */}
+        {/* Khấu trừ >= giá PLUS hoặc < 2.000đ */}
         {serverQuote &&
           !serverQuote.eligible &&
           (serverQuote.blockCode === 'CREDIT_EXCEEDS_TARGET' ||
             serverQuote.blockCode === 'ZERO_AMOUNT_UPGRADE' ||
             serverQuote.blockCode === 'BELOW_PAYOS_MIN') && (
-            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2.5">
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2">
               <div className="flex items-start gap-2">
                 <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                <div className="space-y-1">
+                <div className="space-y-0.5">
                   <p className="font-bold">{serverQuote.message}</p>
                   {serverQuote.unusedExcessCreditVnd > 0 && (
                     <p className="text-amber-800">
-                      Giá trị BASIC còn dư ước tính: <strong>{formatVndAmount(serverQuote.unusedExcessCreditVnd)}</strong> (hệ thống không xóa phần chênh lệch này).
+                      Giá trị BASIC còn dư ước tính:{' '}
+                      <strong>{formatVndAmount(serverQuote.unusedExcessCreditVnd)}</strong> (giá trị này không bị xóa).
                     </p>
                   )}
                 </div>
@@ -588,7 +747,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
                       key={cyc}
                       type="button"
                       onClick={() => handleCycleChange(cyc)}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-primary text-white text-xs font-bold hover:bg-primary-hover cursor-pointer"
+                      className="min-h-[36px] px-3 py-1 rounded-lg bg-primary text-white text-xs font-bold hover:bg-primary-hover cursor-pointer"
                     >
                       Chọn chu kỳ {cyc === 'quarterly' ? '3 tháng' : cyc === 'yearly' ? '1 năm' : '1 tháng'}
                     </button>
@@ -598,10 +757,10 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
             </div>
           )}
 
-        {/* Cảnh báo lịch sử cũ cần đối soát hoặc có đơn pending xung đột */}
+        {/* Đơn xung đột hoặc cần đối soát */}
         {serverQuote &&
           (serverQuote.blockCode === 'UNRECONCILED_PAYMENT_HISTORY' || serverQuote.hasPendingConflict) && (
-            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2">
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
               <span>
                 {serverQuote.hasPendingConflict
@@ -611,33 +770,23 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
             </div>
           )}
 
-        {/* Khu vực điều khoản & chính sách (dự thảo) */}
-        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
-            <FileText className="w-3.5 h-3.5 text-slate-500" />
-            Thanh toán theo từng chu kỳ, không tự động gia hạn hoặc trừ tiền.
-          </span>
-          <span className="text-slate-500">Điều khoản &amp; Chính sách thanh toán (Dự thảo)</span>
-        </div>
-
         {errorMessage && (
-          <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2">
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{errorMessage}</span>
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-          <div className="flex items-center gap-1.5 text-xs text-slate-500">
-            <Clock className="w-4 h-4 shrink-0" />
+        {/* 6. Chân trang & Nút thanh toán */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+            <Clock className="w-3.5 h-3.5 shrink-0" />
             <span>
               {isUpgradeFromActiveBasic
-                ? 'Báo giá nâng cấp được cố định trong 30 phút sau khi tạo đơn.'
-                : checkoutAccess.mode === 'allowlist'
-                  ? `Phiên kiểm thử payOS được cấp quyền (còn ${checkoutEligibility?.remainingOrders ?? 1} đơn thử).`
-                  : checkoutAccess.mode === 'public'
-                    ? 'Đơn hàng có hiệu lực thanh toán trong 24 giờ sau khi tạo.'
-                    : 'Thanh toán thương mại chưa mở cho gói hoặc chu kỳ này.'}
+                ? 'Giá nâng cấp được giữ cố định trong 30 phút sau khi tạo đơn.'
+                : checkoutAccess.allowed
+                  ? 'Thanh toán theo từng chu kỳ, không tự động gia hạn.'
+                  : 'Thanh toán trực tuyến chưa mở cho lựa chọn này.'}
             </span>
           </div>
 
@@ -645,21 +794,27 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
             type="button"
             disabled={!checkoutAccess.allowed || isQuoteBlocked || submitting || quoteLoading}
             onClick={() => void handleConfirmOrder()}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover disabled:bg-slate-300 disabled:text-slate-600 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover disabled:bg-slate-200 disabled:text-slate-500 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed transition"
           >
-            {isUpgradeFromActiveBasic ? <Sparkles className="w-4 h-4" /> : <CreditCard className="w-4 h-4" />}
+            {isUpgradeFromActiveBasic ? <Sparkles className="w-4 h-4 shrink-0" /> : <CreditCard className="w-4 h-4 shrink-0" />}
             <span>
               {isDowngradeFromActivePlus
                 ? 'Chờ hết hạn PLUS để đăng ký BASIC'
-                : serverQuote && !serverQuote.eligible
-                  ? 'Chọn chu kỳ phù hợp để nâng cấp'
-                  : !checkoutAccess.allowed
-                    ? 'Chưa mở thanh toán'
-                    : submitting
-                      ? 'Đang khởi tạo mã VietQR payOS...'
-                      : isUpgradeFromActiveBasic
-                        ? `Nâng cấp lên PLUS • ${formatVndCompact(effectiveFinalAmountVnd)}`
-                        : `Thanh toán ${formatVndCompact(effectiveFinalAmountVnd)}`}
+                : quoteLoading
+                  ? 'Đang tính...'
+                  : hasMissingRequiredUpgradeQuote
+                    ? 'Chưa thể tính chi phí nâng cấp'
+                    : serverQuote && !serverQuote.eligible
+                      ? 'Chọn chu kỳ phù hợp để nâng cấp'
+                      : serverQuote?.hasPendingConflict
+                        ? 'Cần xử lý đơn chờ thanh toán'
+                        : !checkoutAccess.allowed
+                          ? 'Chưa mở thanh toán'
+                          : submitting
+                            ? 'Đang tạo thanh toán...'
+                            : isUpgradeFromActiveBasic
+                              ? 'Thanh toán nâng cấp'
+                              : `Thanh toán ${formatVndCompact(effectiveFinalAmountVnd)}`}
             </span>
           </button>
         </div>

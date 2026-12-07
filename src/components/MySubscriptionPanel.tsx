@@ -466,7 +466,9 @@ export const MySubscriptionPanel: React.FC<MySubscriptionPanelProps> = ({
                       </div>
                     )}
                     <p className="text-[11px] text-slate-500 pt-1">
-                      EduFlow không tự động trừ tiền gia hạn. Khi gia hạn trước khi hết hạn, thời hạn mới được cộng nối tiếp vào ngày hết hạn hiện tại. (Nâng cấp giữa kỳ &amp; hạ gói tự động: Đang phát triển.)
+                      {purchasedPlanCode === 'basic' && !isExpired
+                        ? 'EduFlow không tự động trừ tiền gia hạn. Có thể nâng cấp từ BASIC lên PLUS bất kỳ lúc nào (khấu trừ giá trị BASIC chưa sử dụng).'
+                        : 'EduFlow không tự động trừ tiền gia hạn. Khi gia hạn trước khi hết hạn, thời hạn mới được cộng nối tiếp vào ngày hết hạn hiện tại.'}
                     </p>
                   </>
                 ) : isExpired && formattedExpiry ? (

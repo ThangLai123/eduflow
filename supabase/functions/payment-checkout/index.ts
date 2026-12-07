@@ -324,7 +324,9 @@ serve(async (req: Request) => {
                                 ? 'PROMO_PLAN_MISMATCH'
                                 : upper.includes('PROMO_CYCLE_MISMATCH')
                                   ? 'PROMO_CYCLE_MISMATCH'
-                                  : upper.includes('PROMO_AUDIENCE_INELIGIBLE')
+                                  : upper.includes('PROMO_RETURNING_ONLY')
+                                    ? 'PROMO_AUDIENCE_INELIGIBLE'
+                                    : upper.includes('PROMO_AUDIENCE_INELIGIBLE')
                                     ? 'PROMO_AUDIENCE_INELIGIBLE'
                                     : upper.includes('PROMO_LIMIT_REACHED')
                                       ? 'PROMO_LIMIT_REACHED'

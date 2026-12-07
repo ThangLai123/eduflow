@@ -161,6 +161,45 @@ WHERE o.status IN ('paid', 'refunded')
   END
 ON CONFLICT (payment_order_id) DO NOTHING;
 
+-- Backfill bổ sung (idempotent) cho subscription trả phí liên kết qua `last_order_id`
+-- trong trường hợp chưa có bản ghi `subscription_order_activations`
+INSERT INTO public.subscription_paid_segments (
+  user_id,
+  subscription_id,
+  payment_order_id,
+  plan_id,
+  billing_cycle,
+  paid_amount_vnd,
+  segment_starts_at,
+  segment_ends_at,
+  status
+)
+SELECT
+  s.user_id,
+  s.id AS subscription_id,
+  o.id AS payment_order_id,
+  s.plan_id,
+  o.billing_cycle,
+  COALESCE(o.paid_amount_vnd, o.amount_vnd) AS paid_amount_vnd,
+  COALESCE(s.started_at, o.paid_at, o.created_at) AS segment_starts_at,
+  s.expires_at AS segment_ends_at,
+  CASE
+    WHEN o.status = 'refunded' OR o.refund_status = 'refunded' THEN 'refunded'
+    WHEN s.status = 'upgraded' THEN 'consumed_by_upgrade'
+    WHEN s.expires_at <= timezone('utc'::text, now()) THEN 'expired'
+    ELSE 'active'
+  END AS status
+FROM public.user_subscriptions s
+JOIN public.payment_orders o ON o.id = s.last_order_id
+WHERE s.source = 'payment'
+  AND s.last_order_id IS NOT NULL
+  AND o.user_id = s.user_id
+  AND o.status IN ('paid', 'refunded')
+  AND COALESCE(o.paid_amount_vnd, o.amount_vnd) > 0
+  AND s.expires_at IS NOT NULL
+  AND s.expires_at > COALESCE(s.started_at, o.paid_at, o.created_at)
+ON CONFLICT (payment_order_id) DO NOTHING;
+
 -- ==============================================================================
 -- 3. MỞ RỘNG ADDITIVE TRÊN public.payment_orders, subscription_order_activations & promotions
 -- ==============================================================================
@@ -402,6 +441,7 @@ BEGIN
   WHERE user_id = p_user_id
     AND status IN ('active', 'grace_period')
     AND (expires_at IS NULL OR expires_at > v_now OR (grace_until IS NOT NULL AND grace_until > v_now))
+  ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, created_at DESC
   LIMIT 1;
 
   IF FOUND THEN
@@ -543,6 +583,7 @@ BEGIN
           OR (p.target_audience = 'new_customers' AND NOT v_has_paid_before AND v_action_type = 'new')
           OR (p.target_audience = 'same_plan_renewal' AND v_action_type = 'renewal')
           OR (p.target_audience = 'plan_upgrade' AND v_action_type = 'upgrade')
+          OR (p.target_audience = 'returning_expired' AND v_has_paid_before AND NOT v_has_active_base)
           OR (p.target_audience = 'specific_users' AND p_user_id = ANY(p.target_user_ids))
         )
       ORDER BY
@@ -588,6 +629,10 @@ BEGIN
       ELSIF v_promo.target_audience = 'plan_upgrade' AND v_action_type <> 'upgrade' THEN
         v_promo_error_code := 'PROMO_AUDIENCE_INELIGIBLE';
         v_promo_error_msg := 'Ưu đãi chỉ dành cho khách hàng nâng cấp gói.';
+        v_has_promo := false;
+      ELSIF v_promo.target_audience = 'returning_expired' AND (NOT v_has_paid_before OR v_has_active_base) THEN
+        v_promo_error_code := 'PROMO_RETURNING_ONLY';
+        v_promo_error_msg := 'Ưu đãi chỉ dành cho khách hàng từng mua gói và đã hết hạn quay lại.';
         v_has_promo := false;
       ELSIF v_promo.target_audience = 'specific_users' AND NOT (p_user_id = ANY(v_promo.target_user_ids)) THEN
         v_promo_error_code := 'PROMO_AUDIENCE_INELIGIBLE';
@@ -1771,6 +1816,45 @@ BEGIN
   )
   ON CONFLICT (payment_order_id) DO NOTHING;
 
+-- Backfill bổ sung (idempotent) cho subscription trả phí liên kết qua `last_order_id`
+-- trong trường hợp chưa có bản ghi `subscription_order_activations`
+INSERT INTO public.subscription_paid_segments (
+  user_id,
+  subscription_id,
+  payment_order_id,
+  plan_id,
+  billing_cycle,
+  paid_amount_vnd,
+  segment_starts_at,
+  segment_ends_at,
+  status
+)
+SELECT
+  s.user_id,
+  s.id AS subscription_id,
+  o.id AS payment_order_id,
+  s.plan_id,
+  o.billing_cycle,
+  COALESCE(o.paid_amount_vnd, o.amount_vnd) AS paid_amount_vnd,
+  COALESCE(s.started_at, o.paid_at, o.created_at) AS segment_starts_at,
+  s.expires_at AS segment_ends_at,
+  CASE
+    WHEN o.status = 'refunded' OR o.refund_status = 'refunded' THEN 'refunded'
+    WHEN s.status = 'upgraded' THEN 'consumed_by_upgrade'
+    WHEN s.expires_at <= timezone('utc'::text, now()) THEN 'expired'
+    ELSE 'active'
+  END AS status
+FROM public.user_subscriptions s
+JOIN public.payment_orders o ON o.id = s.last_order_id
+WHERE s.source = 'payment'
+  AND s.last_order_id IS NOT NULL
+  AND o.user_id = s.user_id
+  AND o.status IN ('paid', 'refunded')
+  AND COALESCE(o.paid_amount_vnd, o.amount_vnd) > 0
+  AND s.expires_at IS NOT NULL
+  AND s.expires_at > COALESCE(s.started_at, o.paid_at, o.created_at)
+ON CONFLICT (payment_order_id) DO NOTHING;
+
   -- 7. Lưu bản ghi liên kết nguyên tử Order <-> Subscription (UNIQUE payment_order_id)
   INSERT INTO public.subscription_order_activations (
     payment_order_id,
@@ -2002,6 +2086,7 @@ RETURNS TABLE (
   proration_credit_vnd integer,
   amount_vnd integer,
   paid_amount_vnd integer,
+  promotion_code text,
   status text,
   activation_status text,
   activated_subscription_id uuid,
@@ -2050,6 +2135,7 @@ BEGIN
       COALESCE(o.proration_credit_vnd, 0) AS proration_credit_vnd,
       o.amount_vnd,
       o.paid_amount_vnd,
+      o.promotion_code,
       o.status,
       o.activation_status,
       o.activated_subscription_id,

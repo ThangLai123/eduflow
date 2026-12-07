@@ -389,9 +389,9 @@ describe('EDUFLOW V2 – PHASE 02B: SUBSCRIPTION SERVICE, ENTITLEMENTS, FEATURE 
       const gateCode = fs.readFileSync(path.join(rootDir, 'src/components/FeatureGate.tsx'), 'utf8');
       const appCode = fs.readFileSync(path.join(rootDir, 'src/App.tsx'), 'utf8');
 
-      // Gói của tôi: có Đang phát triển, không hiển thị ngày hết hạn giả, không lộ tên bảng DB
+      // Gói của tôi: không hiển thị ngày hết hạn giả, không lộ tên bảng DB
       expect(mySubCode).toContain('Gói của tôi');
-      expect(mySubCode).toContain('Đang phát triển');
+      expect(mySubCode).toContain('nâng cấp từ BASIC lên PLUS');
       expect(mySubCode).toContain('Xem bảng giá');
       expect(mySubCode).not.toContain('user_subscriptions');
       expect(mySubCode).not.toContain('ai_usage');

@@ -204,9 +204,29 @@ export const PaymentResultView: React.FC<PaymentResultViewProps> = ({
         <div className="flex flex-wrap justify-between gap-2 pb-2 border-b border-slate-200/70">
           <span className="text-slate-500">Gói đã mua &amp; Chu kỳ</span>
           <span className="font-bold text-slate-900">
-            {order.planName} • {cycleLabel}
+            {order.transactionType === 'upgrade'
+              ? `Nâng cấp lên ${order.planName} • ${cycleLabel}`
+              : `${order.planName} • ${cycleLabel}`}
           </span>
         </div>
+        {order.prorationCreditVnd && order.prorationCreditVnd > 0 ? (
+          <div className="flex flex-wrap justify-between gap-2 pb-2 border-b border-slate-200/70">
+            <span className="text-slate-500">Khấu trừ BASIC đã áp dụng</span>
+            <span className="font-semibold text-primary">
+              -{formatVndAmount(order.prorationCreditVnd)}
+            </span>
+          </div>
+        ) : null}
+        {order.discountAmountVnd && order.discountAmountVnd > 0 ? (
+          <div className="flex flex-wrap justify-between gap-2 pb-2 border-b border-slate-200/70">
+            <span className="text-slate-500">
+              Mã ưu đãi{order.promotionCode ? ` (${order.promotionCode})` : ''}
+            </span>
+            <span className="font-semibold text-emerald-700">
+              -{formatVndAmount(order.discountAmountVnd)}
+            </span>
+          </div>
+        ) : null}
         <div className="flex flex-wrap justify-between gap-2 pb-2 border-b border-slate-200/70">
           <span className="text-slate-500">Số tiền</span>
           <span className="font-bold text-indigo-700">{formatVndAmount(order.amountVnd)}</span>
