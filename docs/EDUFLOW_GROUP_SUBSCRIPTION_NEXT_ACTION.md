@@ -6,7 +6,7 @@ Thứ tự bắt buộc. Không bước nào đã được thực hiện trên P
 
 ## CÔNG VIỆC 0 – Duyệt chính sách (trả lời trong chat)
 
-1. Quota nhóm: BASIC nhóm 80/tháng–16/ngày; PLUS nhóm **A 300/50** hay **B 240/40** (xem `EDUFLOW_GROUP_SUBSCRIPTION_QUOTA_POLICY.md` §3).
+1. ~~Quota PLUS nhóm~~ – **đã chọn phương án A (300/50), 14/12/2026**. BASIC nhóm 80/16 theo đề xuất (báo lại nếu muốn khác).
 2. Ma trận nâng cấp/gia hạn (`EDUFLOW_GROUP_SUBSCRIPTION_PAYMENT_POLICY.md` §2), đặc biệt: chặn nhóm → cá nhân khi còn hạn; hòa cấp ưu tiên quota cá nhân.
 3. Có tính lượt khi nhà cung cấp AI đã phát sinh chi phí nhưng đầu ra lỗi hay không (hiện: hoàn lượt).
 4. Xác nhận mức tối thiểu payOS 2.000đ vẫn đúng với tài khoản payOS hiện tại.
@@ -41,7 +41,7 @@ Thứ tự bắt buộc. Không bước nào đã được thực hiện trên P
   2. Dán vào SQL Editor → Run **một lần**.
   3. Nếu báo lỗi: toàn bộ tự rollback; chụp thông báo lỗi gửi lại, **không chạy lần hai**.
 - **Kết quả mong muốn:** `Success. No rows returned`.
-- **Lưu ý:** nếu đã duyệt PLUS nhóm phương án B, sau khi chạy thực hiện trong Admin → Gói nhóm (có audit), hoặc báo để tôi cập nhật seed trước khi chạy.
+- **Lưu ý:** seed trong file đã đúng phương án A (PLUS nhóm 300/50, BASIC nhóm 80/16) – không cần chỉnh.
 
 ## CÔNG VIỆC 4 – Kiểm tra sau migration (chỉ đọc)
 

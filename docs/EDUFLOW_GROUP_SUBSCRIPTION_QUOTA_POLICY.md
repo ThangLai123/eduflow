@@ -1,6 +1,6 @@
 # EduFlow V2 – Chính sách hạn mức AI (cá nhân & nhóm)
 
-Trạng thái: **ĐỀ XUẤT – CHỜ CHỦ DỰ ÁN DUYỆT** (Migration 17 seed `quota_status = 'pending_approval'`, gói nhóm chưa mở bán).
+Trạng thái: **PLUS nhóm – chủ dự án đã chọn phương án A (300/tháng, 50/ngày) ngày 14/12/2026.** BASIC nhóm 80/16 theo đề xuất. Migration 17 seed đúng các giá trị này, vẫn để `quota_status = 'pending_approval'` và `is_purchasable = false`; chỉ chuyển "Đã duyệt" trong Admin khi mở bán (bước có audit).
 
 ## 1. Quota hiện tại (đã xác minh từ mã nguồn + migration)
 
@@ -47,8 +47,8 @@ Giả định chi phí: **350đ / lượt** – lấy từ cấu hình hiện c�
 | BASIC cá nhân (hiện hành) | 99.000 | 74.917 | 40 | 14.000 | 14% | 19% |
 | PLUS cá nhân (hiện hành) | 199.000 | 158.250 | 180 | 63.000 | 32% | 40% |
 | **BASIC nhóm (đề xuất)** | 139.000 | 99.917 | **80** | 28.000 | 20% | 28% |
-| **PLUS nhóm – phương án A (đang seed)** | 249.000 | 183.250 | **300** | 105.000 | 42% | 57% |
-| PLUS nhóm – phương án B (thận trọng) | 249.000 | 183.250 | 240 | 84.000 | 34% | 46% |
+| **PLUS nhóm – phương án A (ĐÃ CHỌN, đang seed)** | 249.000 | 183.250 | **300** | 105.000 | 42% | 57% |
+| PLUS nhóm – phương án B (không chọn) | 249.000 | 183.250 | 240 | 84.000 | 34% | 46% |
 
 Chi tiết đề xuất:
 
@@ -65,7 +65,7 @@ Chi tiết đề xuất:
 
 Lý do: nhóm hấp dẫn hơn cá nhân (BASIC nhóm 2× quota với 1,4× giá; PLUS nhóm 1,67× quota với 1,25× giá) nhưng **không** nhân 3 quota cá nhân. Không quảng cáo "AI không giới hạn".
 
-Khuyến nghị: duyệt BASIC nhóm 80/16; với PLUS nhóm chọn **phương án B (240/40)** nếu muốn biên lợi nhuận an toàn hơn ở gói 12 tháng, hoặc A (300/50) nếu ưu tiên sức hút. Sau 1–2 tháng có dữ liệu token thật (`admin_get_ai_usage_overview`) thì điều chỉnh.
+Quyết định: PLUS nhóm dùng **phương án A (300/50)**. Lưu ý rủi ro: ở gói 12 tháng, nếu cả nhóm dùng hết quota, chi phí AI tối đa ≈ 57% giá bình quân/tháng. Theo dõi Admin → Gói nhóm → "Sử dụng AI tháng"; nếu cần giảm, giảm qua Admin (chỉ áp dụng từ kỳ gia hạn sau) hoặc đặt quota riêng cho nhóm lạm dụng. Sau 1–2 tháng có dữ liệu token thật (`admin_get_ai_usage_overview`) thì điều chỉnh.
 
 ## 4. Lỗi nhà cung cấp & hoàn lượt
 

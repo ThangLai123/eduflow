@@ -37,7 +37,7 @@ Gói nhóm = subscription phạm vi `group` của chủ nhóm; thành viên hư�
 
 ## 10–12. Entitlement, AI quota, chống lạm dụng
 
-Một bộ xác định quyền lợi (`fn_v2_entitlement_core`): cá nhân → override → thành viên nhóm (chỉ khi cấp cao hơn) → trial; hòa cấp ưu tiên cá nhân; một nguồn quota/request. Quota nhóm nhiều lớp (thành viên ngày/tháng, nhóm ngày/tháng, rate limit thành viên/nhóm, đồng thời, theo công cụ) trong transaction có khóa. Không reset khi rời/vào lại/xóa/thêm/gia hạn sớm/nâng cấp. Đề xuất quota: `EDUFLOW_GROUP_SUBSCRIPTION_QUOTA_POLICY.md` (**chờ duyệt**). Các kịch bản lạm dụng trong yêu cầu §XX đều có kiểm tra phía máy chủ (test C14–C22, D1–D12, E2, E7, E16, F3).
+Một bộ xác định quyền lợi (`fn_v2_entitlement_core`): cá nhân → override → thành viên nhóm (chỉ khi cấp cao hơn) → trial; hòa cấp ưu tiên cá nhân; một nguồn quota/request. Quota nhóm nhiều lớp (thành viên ngày/tháng, nhóm ngày/tháng, rate limit thành viên/nhóm, đồng thời, theo công cụ) trong transaction có khóa. Không reset khi rời/vào lại/xóa/thêm/gia hạn sớm/nâng cấp. Quota: `EDUFLOW_GROUP_SUBSCRIPTION_QUOTA_POLICY.md` – PLUS nhóm **phương án A (300/tháng, 50/ngày) do chủ dự án chọn 14/12/2026**; BASIC nhóm 80/16. Các kịch bản lạm dụng trong yêu cầu §XX đều có kiểm tra phía máy chủ (test C14–C22, D1–D12, E2, E7, E16, F3).
 
 ## 13–17. Pricing, proration, payOS, checkout, activation
 

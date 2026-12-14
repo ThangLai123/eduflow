@@ -30,12 +30,12 @@ SQL 81/81 · Deno 15/15 + check 6/6 · Web 563/563 + build · Admin 187/187 + bu
 
 1. Không có Supabase CLI/access token trên máy → không rà soát Cloud trực tiếp; đã chuẩn bị SQL chỉ đọc để chủ dự án chạy.
 2. Chạy Migration 17, deploy Edge Functions, push Vercel – cần chủ dự án.
-3. Duyệt quota nhóm & chính sách (`NEXT_ACTION.md` Công việc 0).
+3. Duyệt các chính sách còn lại (`NEXT_ACTION.md` Công việc 0). Quota PLUS nhóm: **đã chọn A (300/50)**.
 4. Giao dịch payOS thật – cần phê duyệt.
 
 ## Bước tiếp theo cho phiên Claude sau
 
 1. Nhận kết quả D1–D5 (chẩn đoán PLUS) → xác nhận nguyên nhân thực tế, sửa nếu khác các lỗi đã phát hiện.
 2. Nhận P/Q pre/post check → xác minh schema; được phép thì chuyển migration khỏi `proposed/`.
-3. Nếu quota PLUS nhóm chọn phương án B: cập nhật seed (240/40) trước khi chạy, hoặc qua Admin sau khi chạy.
+3. Quota PLUS nhóm đã chốt phương án A (300/50) – seed hiện tại khớp, không cần sửa migration.
 4. E2E đăng nhập thật (Checkout nhóm, Nhóm của tôi, Admin Gói nhóm) trên Cloud sau migration.
