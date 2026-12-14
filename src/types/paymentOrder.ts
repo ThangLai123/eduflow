@@ -105,7 +105,19 @@ export interface UpgradeQuoteResult {
   segmentsBreakdown: UpgradeProrationSegment[];
   isPurchasable: boolean;
   checkoutAllowed: boolean;
+  /** Migration 17: phạm vi cá nhân / nhóm và thông tin báo giá phía máy chủ */
+  subscriptionScope: SubscriptionScope;
+  seatLimit: number;
+  currentSubscriptionScope: SubscriptionScope | null;
+  groupId: string | null;
+  quoteId: string | null;
+  pricingVersion: string | null;
+  checkoutBlockCode: string | null;
+  checkoutBlockMessage: string | null;
 }
+
+/** Hình thức sử dụng gói: cá nhân hoặc nhóm (tối đa 3 tài khoản). */
+export type SubscriptionScope = 'personal' | 'group';
 
 export interface PaymentOrderSnapshot {
   plan_code: SubscriptionPlanCode;
@@ -160,6 +172,9 @@ export interface PaymentOrderRecord {
   expiresAt: string;
   createdAt: string;
   planSnapshot: PaymentOrderSnapshot;
+  subscriptionScope?: SubscriptionScope;
+  seatLimit?: number;
+  groupId?: string | null;
 }
 
 export function isTerminalPaymentStatus(status: PaymentOrderStatus): boolean {
@@ -231,6 +246,7 @@ export interface PendingCheckoutSelection {
   billingCycle: BillingCycle;
   requestType: SubscriptionRequestType;
   savedAt: string;
+  scope?: SubscriptionScope;
 }
 
 export const PAYMENT_ORDER_STATUS_META: Record<

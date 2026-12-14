@@ -32,6 +32,7 @@ import {
   isTerminalPaymentStatus,
   type PaymentOrderRecord,
   type SubscriptionRequestType,
+  type SubscriptionScope,
   type UpgradeQuoteResult,
 } from '../../types/paymentOrder';
 import { createClientRequestId } from '../../services/lessonPlanService';
@@ -61,6 +62,8 @@ interface SubscriptionCheckoutViewProps {
   onBack: () => void;
   onOrderCreated?: (order: PaymentOrderRecord) => void;
   onNavigate?: (tab: NavTab) => void;
+  /** Hình thức: cá nhân (mặc định) hoặc nhóm tối đa 3 tài khoản */
+  scope?: SubscriptionScope;
 }
 
 const PLUS_UPGRADE_BENEFITS = [
@@ -129,7 +132,9 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
   onBack,
   onOrderCreated,
   onNavigate,
+  scope = 'personal',
 }) => {
+  const isGroup = scope === 'group';
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [createdOrder, setCreatedOrder] = useState<PaymentOrderRecord | null>(null);
@@ -156,9 +161,11 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
   const cycleLabel =
     billingCycle === 'monthly' ? '1 tháng' : billingCycle === 'quarterly' ? '3 tháng' : '1 năm';
 
+  // Gói nhóm: hành động (mới / gia hạn / nâng cấp) do máy chủ quyết định qua báo giá
   const isUpgradeIntent =
-    requestType === 'upgrade' ||
-    (currentPlanCode === 'basic' && plan.code === 'plus' && Boolean(currentExpiresAt));
+    !isGroup &&
+    (requestType === 'upgrade' ||
+      (currentPlanCode === 'basic' && plan.code === 'plus' && Boolean(currentExpiresAt)));
 
   // Lấy báo giá xác thực từ Backend; chống response cũ ghi đè response mới bằng quoteSeqRef
   const loadServerQuote = useCallback(
@@ -172,6 +179,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
         targetPlanCode: plan.code,
         billingCycle: cycle,
         promotionCode: promoCode,
+        scope,
       });
 
       if (seq !== quoteSeqRef.current) return;
@@ -191,7 +199,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
       }
 
       setServerQuote(null);
-      if (!res.ok && res.errorCode === 'RPC_NOT_DEPLOYED' && !isUpgradeIntent) {
+      if (!res.ok && res.errorCode === 'RPC_NOT_DEPLOYED' && !isUpgradeIntent && !isGroup) {
         // Fallback chỉ cho đăng ký mới/gia hạn ở môi trường chưa triển khai báo giá nâng cấp;
         // tuyệt đối KHÔNG fallback sang nguyên giá PLUS cho luồng nâng cấp BASIC -> PLUS.
         setQuoteError(false);
@@ -199,7 +207,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
       }
       setQuoteError(true);
     },
-    [plan.code, isUpgradeIntent]
+    [plan.code, isUpgradeIntent, isGroup, scope]
   );
 
   useEffect(() => {
@@ -208,6 +216,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
 
   const isUpgradeFromActiveBasic =
     serverQuote?.actionType === 'upgrade' || isUpgradeIntent;
+  const hasMissingGroupQuote = isGroup && !quoteLoading && !serverQuote;
 
   const isDowngradeFromActivePlus = serverQuote
     ? serverQuote.blockCode === 'DOWNGRADE_NOT_SUPPORTED'
@@ -235,6 +244,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
     isDowngradeFromActivePlus ||
     quoteError ||
     hasMissingRequiredUpgradeQuote ||
+    hasMissingGroupQuote ||
     (serverQuote && !serverQuote.eligible) ||
     serverQuote?.hasPendingConflict
   );
@@ -249,6 +259,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
         planCode: plan.code,
         billingCycle,
         amountVnd: effectiveFinalAmountVnd > 0 ? effectiveFinalAmountVnd : resolvedAmountVnd,
+        scope,
       }),
     [
       isPurchasable,
@@ -259,6 +270,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
       billingCycle,
       effectiveFinalAmountVnd,
       resolvedAmountVnd,
+      scope,
     ]
   );
 
@@ -300,6 +312,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
       targetPlanCode: plan.code,
       billingCycle,
       promotionCode: normalized,
+      scope,
     });
 
     if (seq !== quoteSeqRef.current) return;
@@ -323,7 +336,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
       return;
     }
 
-    if (!quoteRes.ok && quoteRes.errorCode === 'RPC_NOT_DEPLOYED' && !isUpgradeFromActiveBasic) {
+    if (!quoteRes.ok && quoteRes.errorCode === 'RPC_NOT_DEPLOYED' && !isUpgradeFromActiveBasic && !isGroup) {
       const res = await previewPromotionServer({
         planCode: plan.code,
         billingCycle,
@@ -366,7 +379,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
       setErrorMessage('Bạn có thể đăng ký BASIC sau khi gói PLUS hết hạn.');
       return;
     }
-    if (quoteError || (isUpgradeFromActiveBasic && !hasValidQuote)) {
+    if (quoteError || ((isUpgradeFromActiveBasic || isGroup) && !hasValidQuote)) {
       setErrorMessage('Chưa thể tính chi phí nâng cấp. Vui lòng thử lại.');
       return;
     }
@@ -408,11 +421,18 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
         : promoPreview?.applied
           ? promoPreview.promotionId
           : null,
+      scope,
+      // Chỉ để máy chủ phát hiện báo giá đã thay đổi; số tiền thu luôn do máy chủ tính lại
+      expectedAmountVnd: serverQuote?.ok && serverQuote.eligible ? serverQuote.finalAmountVnd : null,
     });
     setSubmitting(false);
 
     if (!res.ok) {
       setErrorMessage(res.message);
+      if (res.errorCode === 'QUOTE_CHANGED') {
+        setIdempotencyKey(createClientRequestId());
+        setQuoteRetrySeed((v) => v + 1);
+      }
       return;
     }
 
@@ -447,7 +467,9 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
   }
 
   const effectiveActionLabel = isUpgradeFromActiveBasic
-    ? 'Nâng cấp lên PLUS'
+    ? isGroup
+      ? 'Nâng cấp'
+      : 'Nâng cấp lên PLUS'
     : serverQuote?.actionType === 'renewal' || requestType === 'renew'
       ? 'Gia hạn'
       : 'Đăng ký mới';
@@ -495,12 +517,18 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-              {isUpgradeFromActiveBasic ? 'Nâng cấp lên EduFlow PLUS' : `Xác nhận ${effectiveActionLabel.toLowerCase()} EduFlow`}
+              {isGroup
+                ? `${effectiveActionLabel} ${plan.name}`
+                : isUpgradeFromActiveBasic
+                  ? 'Nâng cấp lên EduFlow PLUS'
+                  : `Xác nhận ${effectiveActionLabel.toLowerCase()} EduFlow`}
             </h2>
             <p className="text-xs text-slate-600 mt-0.5">
-              {isUpgradeFromActiveBasic
-                ? 'Khấu trừ giá trị BASIC chưa sử dụng.'
-                : `Đăng ký chu kỳ ${cycleLabel} cho gói ${plan.name}.`}
+              {isGroup
+                ? `Nhóm tối đa ${serverQuote?.seatLimit ?? 3} tài khoản · giá cố định cho cả nhóm · chu kỳ ${cycleLabel}.`
+                : isUpgradeFromActiveBasic
+                  ? 'Khấu trừ giá trị BASIC chưa sử dụng.'
+                  : `Đăng ký chu kỳ ${cycleLabel} cho gói ${plan.name}.`}
             </p>
           </div>
           <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold">
@@ -514,6 +542,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
             <p className="text-[11px] text-slate-500">Gói hiện tại</p>
             <p className="font-bold text-indigo-700 mt-0.5">
               {serverQuote?.currentPlanCode ? serverQuote.currentPlanCode.toUpperCase() : currentPlanCode.toUpperCase() || currentPlanName}
+              {serverQuote?.currentSubscriptionScope === 'group' ? ' NHÓM' : ''}
             </p>
           </div>
           <div className="min-w-0">

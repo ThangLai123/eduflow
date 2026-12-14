@@ -47,6 +47,23 @@ import {
   type PublicPromotionItem,
 } from '../services/promotionAndCmsService';
 import type { NavTab } from '../types';
+import type { SubscriptionScope } from '../types/paymentOrder';
+import { GroupPricingSection } from './subscription/GroupPricingSection';
+import {
+  getPublicGroupPlans,
+  PRICING_SCOPE_HINT_KEY,
+  type GroupPlanRecord,
+} from '../services/groupSubscriptionService';
+
+function readInitialScope(): SubscriptionScope {
+  try {
+    const hint = sessionStorage.getItem(PRICING_SCOPE_HINT_KEY);
+    if (hint) sessionStorage.removeItem(PRICING_SCOPE_HINT_KEY);
+    return hint === 'group' ? 'group' : 'personal';
+  } catch {
+    return 'personal';
+  }
+}
 
 interface PricingViewProps {
   /** true khi hiển thị trên trang chủ công khai (chưa đăng nhập) */
@@ -73,6 +90,13 @@ export const PricingView: React.FC<PricingViewProps> = ({
   const [returnOrderResult, setReturnOrderResult] = useState<PaymentOrderRecord | null>(null);
   const [checkoutEligibility, setCheckoutEligibility] = useState<CheckoutEligibility | null>(null);
   const [activePromotions, setActivePromotions] = useState<PublicPromotionItem[]>([]);
+  // Hình thức: Cá nhân / Nhóm 1–3 người (giá nhóm lấy từ subscription_group_plans)
+  const [scope, setScope] = useState<SubscriptionScope>(readInitialScope);
+  const [checkoutScope, setCheckoutScope] = useState<SubscriptionScope>('personal');
+  const [groupPlans, setGroupPlans] = useState<GroupPlanRecord[] | null>(null);
+  const [groupPlansLoading, setGroupPlansLoading] = useState(false);
+  const [groupPlansError, setGroupPlansError] = useState<string | null>(null);
+  const [groupPlansSeed, setGroupPlansSeed] = useState(0);
   const { user, profile } = useAuth();
   const subscriptionCtx = useSubscription();
 
@@ -86,6 +110,27 @@ export const PricingView: React.FC<PricingViewProps> = ({
       cancelled = true;
     };
   }, []);
+
+  // Bảng giá nhóm (chỉ tải khi cần hiển thị chế độ Nhóm)
+  useEffect(() => {
+    if (scope !== 'group') return;
+    let cancelled = false;
+    setGroupPlansLoading(true);
+    void getPublicGroupPlans().then((res) => {
+      if (cancelled) return;
+      setGroupPlansLoading(false);
+      if (res.ok) {
+        setGroupPlans(res.data);
+        setGroupPlansError(null);
+      } else {
+        setGroupPlans(null);
+        setGroupPlansError(res.code === 'RPC_NOT_DEPLOYED' ? 'Gói nhóm sắp ra mắt.' : res.message);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [scope, groupPlansSeed]);
 
   // Tải trạng thái allowlist kiểm thử từ backend (`get_my_checkout_eligibility`), không hardcode UUID/email
   useEffect(() => {
@@ -112,6 +157,10 @@ export const PricingView: React.FC<PricingViewProps> = ({
       setBillingCycle(saved.billingCycle);
       setCheckoutPlanCode(saved.planCode);
       setCheckoutRequestType(saved.requestType);
+      if (saved.scope === 'group') {
+        setScope('group');
+        setCheckoutScope('group');
+      }
       clearPendingCheckoutSelection();
     }
   }, [isPublicMode]);
@@ -270,10 +319,12 @@ export const PricingView: React.FC<PricingViewProps> = ({
           billingCycle,
           requestType: reqType,
           savedAt: new Date().toISOString(),
+          scope: 'personal',
         });
         onSelectFreePlan?.();
         return;
       }
+      setCheckoutScope('personal');
       setCheckoutPlanCode(targetCode);
       setCheckoutRequestType(reqType);
     };
@@ -457,12 +508,47 @@ export const PricingView: React.FC<PricingViewProps> = ({
     );
   }
 
+  const handleOpenGroupCheckout = (code: 'basic' | 'plus') => {
+    if (isPublicMode) {
+      savePendingCheckoutSelection({
+        planCode: code,
+        billingCycle,
+        requestType: 'new',
+        savedAt: new Date().toISOString(),
+        scope: 'group',
+      });
+      onSelectFreePlan?.();
+      return;
+    }
+    setCheckoutScope('group');
+    setCheckoutRequestType('new');
+    setCheckoutPlanCode(code);
+  };
+
   if (!isPublicMode && checkoutPlanCode) {
-    const selectedPlanDef = displayPlans.find((p) => p.code === checkoutPlanCode);
+    const groupPlan =
+      checkoutScope === 'group' ? groupPlans?.find((p) => p.planCode === checkoutPlanCode) ?? null : null;
+    const basePlanDef = displayPlans.find((p) => p.code === checkoutPlanCode);
+    // Gói nhóm: giá hiển thị tạm lấy từ subscription_group_plans; số tiền chính thức luôn từ báo giá máy chủ
+    const selectedPlanDef =
+      basePlanDef && checkoutScope === 'group'
+        ? {
+            ...basePlanDef,
+            name: groupPlan?.name || basePlanDef.name + ' Nhóm',
+            priceMonthlyVnd: groupPlan?.priceMonthlyVnd ?? null,
+            priceQuarterlyVnd: groupPlan?.priceQuarterlyVnd ?? null,
+            priceYearlyVnd: groupPlan?.priceYearlyVnd ?? null,
+          }
+        : basePlanDef;
     const liveDbPlan = subscriptionCtx.publicPlans?.find((p) => p.code === checkoutPlanCode);
-    const isPurchasable = Boolean(liveDbPlan?.isPurchasable);
+    const isPurchasable =
+      checkoutScope === 'group'
+        ? Boolean(groupPlan?.isPurchasable && groupPlan.quotaStatus === 'approved')
+        : Boolean(liveDbPlan?.isPurchasable);
     const cyclePurchasable =
-      !liveDbPlan?.purchasableCycles || liveDbPlan.purchasableCycles.includes(billingCycle);
+      checkoutScope === 'group'
+        ? Boolean(groupPlan?.purchasableCycles.includes(billingCycle))
+        : !liveDbPlan?.purchasableCycles || liveDbPlan.purchasableCycles.includes(billingCycle);
     const orderCreationEnabled =
       checkoutEligibility && checkoutEligibility.orderCreationEnabled !== undefined
         ? checkoutEligibility.orderCreationEnabled
@@ -496,6 +582,7 @@ export const PricingView: React.FC<PricingViewProps> = ({
           onChangeBillingCycle={setBillingCycle}
           onBack={() => setCheckoutPlanCode(null)}
           onNavigate={onNavigate}
+          scope={checkoutScope}
         />
       );
     }
@@ -517,6 +604,35 @@ export const PricingView: React.FC<PricingViewProps> = ({
         <p className="text-xs text-slate-600 leading-relaxed">
           Ba gói linh hoạt cho giáo viên: từ nhập điểm &amp; quản lý lớp miễn phí đến trợ lý giáo án và giảng dạy nâng cao.
         </p>
+
+        {/* Bộ chọn hình thức: Cá nhân / Nhóm 1–3 người */}
+        <div className="pt-1 flex flex-col items-center gap-1.5 w-full">
+          <div
+            role="group"
+            aria-label="Chọn hình thức sử dụng"
+            className="grid grid-cols-2 w-full max-w-[300px] sm:max-w-[320px] items-center rounded-lg border border-border bg-slate-100 p-0.5 gap-0.5"
+          >
+            {([
+              { value: 'personal', label: 'Cá nhân' },
+              { value: 'group', label: 'Nhóm 1–3 người' },
+            ] as const).map((opt) => {
+              const isSelected = scope === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => setScope(opt.value)}
+                  className={`min-h-[44px] sm:min-h-0 sm:h-8 px-2 sm:px-3 rounded-md text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                    isSelected ? 'bg-surface text-primary shadow-2xs' : 'text-textSecondary hover:text-textPrimary'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         {/* Bộ chọn 3 chu kỳ: 1 tháng / 3 tháng / 1 năm */}
         <div className="pt-1 flex flex-col items-center gap-1.5 w-full">
@@ -628,8 +744,29 @@ export const PricingView: React.FC<PricingViewProps> = ({
         </div>
       )}
 
+      {/* 2b. Chế độ Nhóm: BASIC Nhóm / PLUS Nhóm (FREE không có hình thức nhóm) */}
+      {scope === 'group' && (
+        <GroupPricingSection
+          billingCycle={billingCycle}
+          plans={groupPlans}
+          loading={groupPlansLoading}
+          errorMessage={groupPlansError}
+          isPublicMode={isPublicMode}
+          allowlistGroup={Boolean(
+            !isPublicMode &&
+              checkoutEligibility?.isAllowlisted &&
+              checkoutEligibility.remainingOrders > 0 &&
+              checkoutEligibility.allowedScopes?.includes('group') &&
+              checkoutEligibility.allowedBillingCycles.includes(billingCycle)
+          )}
+          orderCreationEnabled={checkoutEligibility?.orderCreationEnabled !== false}
+          onSelect={handleOpenGroupCheckout}
+          onRetry={() => setGroupPlansSeed((v) => v + 1)}
+        />
+      )}
+
       {/* 2. Lưới 3 Thẻ Gói (FREE – BASIC – PLUS) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+      <div className={scope === 'group' ? 'hidden' : 'grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch'}>
         {displayPlans.map((plan) => {
           const priceInfo = formatPlanPriceDisplay(plan, billingCycle);
           const isCurrentPlan =

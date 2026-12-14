@@ -97,7 +97,11 @@ export const PaymentResultView: React.FC<PaymentResultViewProps> = ({
       onBackToPricing();
       return;
     }
-    // BASIC -> Khu vực soạn giáo án; PLUS -> Tổng quan các công cụ AI
+    // Gói nhóm -> Nhóm của tôi (mời thành viên); BASIC -> soạn giáo án; PLUS -> tổng quan AI
+    if (order.subscriptionScope === 'group') {
+      onNavigate('my_group');
+      return;
+    }
     onNavigate(order.planCode === 'basic' ? 'lesson_plans' : 'overview');
   };
 
@@ -292,7 +296,7 @@ export const PaymentResultView: React.FC<PaymentResultViewProps> = ({
             className="min-h-[44px] px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2"
           >
             <Sparkles className="w-4 h-4" />
-            <span>Bắt đầu sử dụng</span>
+            <span>{order.subscriptionScope === 'group' ? 'Mở Nhóm của tôi' : 'Bắt đầu sử dụng'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
 

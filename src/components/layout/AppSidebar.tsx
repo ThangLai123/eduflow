@@ -10,6 +10,7 @@ import {
   Settings as SettingsIcon, 
   MessageSquareHeart,
   CreditCard,
+  Users,
   Lock,
   PanelLeftClose,
   PanelLeftOpen,
@@ -84,6 +85,11 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       label: 'Gói dịch vụ & Bảng giá',
       icon: CreditCard,
       isDividerBefore: true,
+    },
+    {
+      id: 'my_group',
+      label: 'Nhóm của tôi',
+      icon: Users,
     },
     {
       id: 'feedback',

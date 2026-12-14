@@ -29,6 +29,7 @@ const MOBILE_TAB_TITLES: Record<NavTab, string> = {
   lecture_assistant: 'Thuyết giảng AI',
   quick_questions: 'Hỏi đáp nhanh',
   pricing: 'Gói dịch vụ',
+  my_group: 'Nhóm của tôi',
   feedback: 'Hỗ trợ & Góp ý',
   settings: 'Cá nhân',
 };

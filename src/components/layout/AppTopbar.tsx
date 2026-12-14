@@ -51,6 +51,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     lecture_assistant: 'Trợ lý thuyết giảng AI',
     quick_questions: 'Trợ lý hỏi đáp nhanh',
     pricing: 'Gói dịch vụ & Bảng giá',
+    my_group: 'Nhóm của tôi',
     settings: 'Cài đặt',
     feedback: 'Góp ý & Phản hồi',
   };

@@ -14,6 +14,7 @@ import type {
   PaymentTransactionType,
   PendingCheckoutSelection,
   SubscriptionRequestType,
+  SubscriptionScope,
   UpgradeProrationSegment,
   UpgradeQuoteResult,
 } from '../types/paymentOrder';
@@ -57,6 +58,13 @@ export type PaymentOrderErrorCode =
   | 'ORDER_NOT_CANCELLABLE'
   | 'RPC_NOT_DEPLOYED'
   | 'NETWORK_ERROR'
+  | 'ALREADY_IN_OTHER_GROUP'
+  | 'GROUP_TO_PERSONAL_NOT_SUPPORTED'
+  | 'GROUP_SUSPENDED'
+  | 'QUOTE_CHANGED'
+  | 'RECONCILIATION_PENDING'
+  | 'TEST_ALLOWLIST_LIMIT_REACHED'
+  | 'PROMO_SCOPE_MISMATCH'
   | 'UNKNOWN_ERROR';
 
 export type PaymentOrderServiceResult<T> =
@@ -199,6 +207,8 @@ export interface CheckoutEligibility {
   orderCreationEnabled?: boolean;
   allowedPlanCodes: string[];
   allowedBillingCycles: BillingCycle[];
+  /** Migration 17: phạm vi allowlist (mặc định chỉ cá nhân) */
+  allowedScopes?: SubscriptionScope[];
   maxAmountVnd: number;
   maxOrders: number;
   usedOrders: number;
@@ -212,6 +222,7 @@ export const EMPTY_CHECKOUT_ELIGIBILITY: CheckoutEligibility = {
   orderCreationEnabled: false,
   allowedPlanCodes: [],
   allowedBillingCycles: [],
+  allowedScopes: [],
   maxAmountVnd: 0,
   maxOrders: 0,
   usedOrders: 0,
@@ -232,6 +243,7 @@ export function evaluateCheckoutAccess(params: {
   planCode: SubscriptionPlanCode;
   billingCycle: BillingCycle;
   amountVnd: number;
+  scope?: SubscriptionScope;
 }): { allowed: boolean; mode: 'public' | 'allowlist' | 'locked' } {
   if (params.planCode !== 'basic' && params.planCode !== 'plus') {
     return { allowed: false, mode: 'locked' };
@@ -251,6 +263,7 @@ export function evaluateCheckoutAccess(params: {
     el.remainingOrders > 0 &&
     el.allowedPlanCodes.includes(params.planCode) &&
     el.allowedBillingCycles.includes(params.billingCycle) &&
+    (el.allowedScopes && el.allowedScopes.length > 0 ? el.allowedScopes : ['personal']).includes(params.scope || 'personal') &&
     params.amountVnd > 0 &&
     params.amountVnd <= el.maxAmountVnd
   ) {
@@ -295,6 +308,9 @@ export async function getMyCheckoutEligibility(
         usedOrders: Math.max(0, Number(row.used_orders ?? 0)),
         remainingOrders: Math.max(0, Number(row.remaining_orders ?? 0)),
         validUntil: typeof row.valid_until === 'string' ? row.valid_until : null,
+        allowedScopes: (Array.isArray(row.allowed_scopes) ? row.allowed_scopes : ['personal']).filter(
+          (s): s is SubscriptionScope => s === 'personal' || s === 'group'
+        ),
       },
     };
   } catch {
@@ -476,11 +492,28 @@ export function mapRpcOrderRow(row: Record<string, unknown>): PaymentOrderRecord
       ai_monthly_limit: typeof snap.ai_monthly_limit === 'number' ? snap.ai_monthly_limit : undefined,
       captured_at: typeof snap.captured_at === 'string' ? snap.captured_at : undefined,
     },
+    subscriptionScope:
+      row.subscription_scope === 'group' || snap.subscription_scope === 'group' ? 'group' : 'personal',
+    seatLimit: Number(row.seat_limit ?? snap.seat_limit) || 1,
+    groupId: typeof row.group_id === 'string' ? row.group_id : null,
   };
 }
 
+const GROUP_SCOPE_ERRORS: ReadonlyArray<readonly [PaymentOrderErrorCode, string]> = [
+  ['ALREADY_IN_OTHER_GROUP', 'Bạn đang là thành viên của một nhóm khác. Vui lòng rời nhóm trước khi mua gói nhóm.'],
+  ['GROUP_TO_PERSONAL_NOT_SUPPORTED', 'Gói nhóm đang còn hạn. Bạn có thể chuyển sang gói cá nhân sau khi gói nhóm hết hạn.'],
+  ['GROUP_SUSPENDED', 'Nhóm đang tạm khóa. Vui lòng liên hệ hỗ trợ EduFlow.'],
+  ['QUOTE_CHANGED', 'Số tiền vừa thay đổi. Vui lòng xem lại báo giá trước khi thanh toán.'],
+  ['RECONCILIATION_PENDING', 'Bạn có giao dịch đang được kiểm tra. Vui lòng chờ EduFlow xử lý trước khi tạo đơn mới.'],
+  ['TEST_ALLOWLIST_LIMIT_REACHED', 'Đã đạt giới hạn số đơn thử nghiệm được phê duyệt.'],
+  ['PROMO_SCOPE_MISMATCH', 'Ưu đãi không áp dụng cho hình thức đã chọn.'],
+];
+
 function classifyRpcError(message: string): { code: PaymentOrderErrorCode; friendly: string } {
   const upper = (message || '').toUpperCase();
+  for (const [code, friendly] of GROUP_SCOPE_ERRORS) {
+    if (upper.includes(code)) return { code, friendly };
+  }
   if (upper.includes('PLAN_NOT_PURCHASABLE')) {
     return {
       code: 'PLAN_NOT_PURCHASABLE',
@@ -632,17 +665,21 @@ export async function getMyUpgradeQuote(
     targetPlanCode: SubscriptionPlanCode;
     billingCycle: BillingCycle;
     promotionCode?: string | null;
+    scope?: SubscriptionScope;
   },
   customClient?: SupabaseClient | null
 ): Promise<PaymentOrderServiceResult<UpgradeQuoteResult>> {
   const auth = await getVerifiedClient(customClient);
   if (!auth.ok) return auth;
+  const scope: SubscriptionScope = params.scope === 'group' ? 'group' : 'personal';
 
   try {
+    // Chỉ gửi p_scope khi là gói nhóm -> gói cá nhân vẫn tương thích DB trước Migration 17
     const { data, error } = await auth.client.rpc('get_my_upgrade_quote', {
       p_target_plan_code: params.targetPlanCode,
       p_billing_cycle: params.billingCycle,
       p_promotion_code: params.promotionCode?.trim() ? params.promotionCode.trim().toUpperCase() : null,
+      ...(scope === 'group' ? { p_scope: 'group' } : {}),
     });
 
     if (error) {
@@ -724,6 +761,17 @@ export async function getMyUpgradeQuote(
           : [],
         isPurchasable: Boolean(r.is_purchasable),
         checkoutAllowed: Boolean(r.checkout_allowed),
+        subscriptionScope: r.subscription_scope === 'group' ? 'group' : scope,
+        seatLimit: Number(r.seat_limit) || (scope === 'group' ? 3 : 1),
+        currentSubscriptionScope:
+          r.current_subscription_scope === 'group' || r.current_subscription_scope === 'personal'
+            ? r.current_subscription_scope
+            : null,
+        groupId: typeof r.group_id === 'string' ? r.group_id : null,
+        quoteId: typeof r.quote_id === 'string' ? r.quote_id : null,
+        pricingVersion: typeof r.pricing_version === 'string' ? r.pricing_version : null,
+        checkoutBlockCode: typeof r.checkout_block_code === 'string' ? r.checkout_block_code : null,
+        checkoutBlockMessage: typeof r.checkout_block_message === 'string' ? r.checkout_block_message : null,
       },
     };
   } catch (err) {
@@ -941,7 +989,8 @@ function classifyEdgeFunctionError(
       friendly: 'Phiên thanh toán cho đơn hàng này đang được khởi tạo. Vui lòng thử lại sau vài giây.',
     };
   }
-  return classifyRpcError(fallbackMessage);
+  // Edge Function trả errorCode riêng + thông điệp thân thiện -> ghép để phân loại đúng mã
+  return classifyRpcError(errorCode ? `${errorCode}: ${fallbackMessage}` : fallbackMessage);
 }
 
 /**
@@ -958,6 +1007,9 @@ export async function initiatePayosCheckout(
         idempotencyKey?: string;
         promotionCode?: string | null;
         promotionId?: string | null;
+        scope?: SubscriptionScope;
+        /** Số tiền người dùng đang xem (từ báo giá máy chủ) để phát hiện báo giá đã đổi; KHÔNG phải số tiền thu */
+        expectedAmountVnd?: number | null;
       },
   customClient?: SupabaseClient | null
 ): Promise<PaymentOrderServiceResult<PaymentOrderRecord>> {
@@ -988,6 +1040,12 @@ export async function initiatePayosCheckout(
         : {}),
       ...(params.promotionId && isValidUuid(params.promotionId)
         ? { promotionId: params.promotionId }
+        : {}),
+      ...(params.scope === 'group' ? { subscriptionScope: 'group' } : {}),
+      ...(typeof params.expectedAmountVnd === 'number' &&
+      Number.isSafeInteger(params.expectedAmountVnd) &&
+      params.expectedAmountVnd > 0
+        ? { expectedAmountVnd: params.expectedAmountVnd }
         : {}),
     };
   }

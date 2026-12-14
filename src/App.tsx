@@ -31,6 +31,11 @@ import {
   readPendingReturnOrderId,
   savePendingReturnOrderId,
 } from './services/paymentOrderService';
+import {
+  readInviteTokenFromUrl,
+  readPendingInviteToken,
+  savePendingInviteToken,
+} from './services/groupSubscriptionService';
 import type { NavTab, StudentGradeRow, MetaInfo, ExamModuleSection, ClassItem } from './types';
 import type { QuickQuestionSourceReference } from './types/quickQuestions';
 import type { TeacherLessonMaterial } from './types/weeklyLessonPlan';
@@ -68,6 +73,9 @@ const QuickQuestionsView = lazy(() =>
 );
 const TeacherFeedbackView = lazy(() =>
   import('./components/TeacherFeedbackView').then((m) => ({ default: m.TeacherFeedbackView }))
+);
+const MyGroupView = lazy(() =>
+  import('./components/subscription/MyGroupView').then((m) => ({ default: m.MyGroupView }))
 );
 const SettingsView = lazy(() =>
   import('./components/scaffolds/SettingsView').then((m) => ({ default: m.SettingsView }))
@@ -195,6 +203,17 @@ function MainLayout() {
     const pendingReturnId = urlOrderId || readPendingReturnOrderId();
     if (saved || pendingReturnId) {
       setCurrentTab('pricing');
+    }
+  }, [user]);
+
+  // Liên kết mời nhóm (?group_invite=...): lưu tạm qua đăng nhập, sau đó mở mục Nhóm của tôi.
+  // Token chỉ dùng để gọi RPC xác minh phía máy chủ, không quyết định quyền lợi.
+  useEffect(() => {
+    const urlInvite = readInviteTokenFromUrl();
+    if (urlInvite) savePendingInviteToken(urlInvite);
+    if (!user) return;
+    if (urlInvite || readPendingInviteToken()) {
+      setCurrentTab('my_group');
     }
   }, [user]);
 
@@ -451,6 +470,7 @@ function MainLayout() {
   const isSecondaryMobileTab =
     currentTab === 'analytics' ||
     currentTab === 'pricing' ||
+    currentTab === 'my_group' ||
     currentTab === 'feedback' ||
     currentTab === 'classes_students' ||
     currentTab === 'exam_practice' ||
@@ -647,6 +667,15 @@ function MainLayout() {
             {currentTab === 'pricing' && (
               <Suspense fallback={<ModuleLoadingFallback />}>
                 <PricingView isPublicMode={false} onNavigate={handleSelectTab} />
+              </Suspense>
+            )}
+          </div>
+
+          {/* Nhóm của tôi: gói nhóm 1–3 tài khoản, lời mời, hạn mức AI chung */}
+          <div className={currentTab === 'my_group' ? 'block' : 'hidden'}>
+            {currentTab === 'my_group' && (
+              <Suspense fallback={<ModuleLoadingFallback />}>
+                <MyGroupView onNavigate={handleSelectTab} />
               </Suspense>
             )}
           </div>

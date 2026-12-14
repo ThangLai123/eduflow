@@ -50,10 +50,11 @@ describe('EduFlow V2 – Subscription Upgrade & Proration (Web UI, Services, Edg
   });
 
   it('3. payment-checkout và payment-status trả về đầy đủ snapshot nâng cấp & proration', () => {
-    const checkoutFn = fs.readFileSync(
-      path.join(WEB_ROOT, 'supabase/functions/payment-checkout/index.ts'),
-      'utf8'
-    );
+    // Migration 17: bảng phân loại lỗi tạo đơn được tách sang module dùng chung có Deno test riêng
+    const checkoutFn =
+      fs.readFileSync(path.join(WEB_ROOT, 'supabase/functions/payment-checkout/index.ts'), 'utf8') +
+      fs.readFileSync(path.join(WEB_ROOT, 'supabase/functions/_shared/payment/checkoutErrors.ts'), 'utf8');
+    expect(checkoutFn).toContain("from '../_shared/payment/checkoutErrors.ts'");
     const statusFn = fs.readFileSync(
       path.join(WEB_ROOT, 'supabase/functions/payment-status/index.ts'),
       'utf8'
