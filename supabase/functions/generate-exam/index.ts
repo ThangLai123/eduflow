@@ -11,6 +11,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+import { mapQuotaDenial } from '../_shared/quota/quotaReasons.ts';
 
 const MAX_BODY_BYTES = 32 * 1024;
 const AI_TIMEOUT_MS = 45_000;
@@ -132,6 +133,10 @@ serve(async (req: Request) => {
   const reserve = Array.isArray(reserveRows) ? reserveRows[0] : reserveRows;
   if (!reserve || !reserve.allowed) {
     const reasonCode = String(reserve?.reason_code || 'FEATURE_NOT_IN_PLAN');
+    const quotaDenial = mapQuotaDenial(reserve);
+    if (quotaDenial) {
+      return jsonResponse({ success: false, error: quotaDenial.errorCode, message: quotaDenial.message }, quotaDenial.status);
+    }
     const status = reasonCode.includes('QUOTA') ? 429 : 403;
     return jsonResponse(
       {

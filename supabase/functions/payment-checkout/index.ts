@@ -19,6 +19,7 @@ import {
   PayosHttpClient,
 } from '../_shared/payment/payosClient.ts';
 import { buildPaymentCorsHeaders, parseAllowedOrigins } from '../_shared/payment/cors.ts';
+import { classifyCreateOrderError, normalizeSubscriptionScope } from '../_shared/payment/checkoutErrors.ts';
 
 const MAX_BODY_BYTES = 8 * 1024;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -88,6 +89,9 @@ function buildPublicOrderDto(row: Record<string, unknown>) {
     cancelled_at: row.cancelled_at ?? null,
     expires_at: row.expires_at,
     created_at: row.created_at,
+    subscription_scope: row.subscription_scope ?? snap.subscription_scope ?? 'personal',
+    seat_limit: row.seat_limit ?? snap.seat_limit ?? 1,
+    group_id: row.group_id ?? null,
     plan_snapshot: snap,
   };
 }
@@ -256,6 +260,21 @@ serve(async (req: Request) => {
         ? body.promotionId.trim()
         : null;
 
+    const subscriptionScope = normalizeSubscriptionScope(body.subscriptionScope);
+    const expectedAmountVnd =
+      typeof body.expectedAmountVnd === 'number' &&
+      Number.isSafeInteger(body.expectedAmountVnd) &&
+      body.expectedAmountVnd > 0
+        ? body.expectedAmountVnd
+        : null;
+
+    if (subscriptionScope === null) {
+      return jsonResponse(
+        { ok: false, errorCode: 'INVALID_INPUT', message: 'Hình thức sử dụng không hợp lệ.' },
+        corsHeaders,
+        400
+      );
+    }
     if (planCode !== 'basic' && planCode !== 'plus') {
       return jsonResponse(
         { ok: false, errorCode: 'INVALID_INPUT', message: 'Chỉ hỗ trợ thanh toán gói BASIC hoặc PLUS.' },
@@ -288,6 +307,10 @@ serve(async (req: Request) => {
     };
     if (promotionCode) rpcPayload.p_promotion_code = promotionCode;
     if (promotionId) rpcPayload.p_promotion_id = promotionId;
+    // Migration 17: phạm vi cá nhân / nhóm (chỉ gửi khi 'group' để tương thích DB trước Migration 17).
+    if (subscriptionScope === 'group') rpcPayload.p_scope = 'group';
+    // Số tiền client đã xem CHỈ để phát hiện báo giá đổi (QUOTE_CHANGED), không bao giờ là số tiền thu.
+    if (expectedAmountVnd !== null) rpcPayload.p_expected_amount_vnd = expectedAmountVnd;
 
     const { data: orderRpcData, error: orderRpcError } = await userClient.rpc(
       'create_subscription_order',
@@ -295,73 +318,12 @@ serve(async (req: Request) => {
     );
 
     if (orderRpcError) {
-      const upper = (orderRpcError.message || '').toUpperCase();
-      const errorCode = upper.includes('PLAN_NOT_PURCHASABLE')
-        ? 'PLAN_NOT_PURCHASABLE'
-        : upper.includes('ORDER_CREATION_DISABLED')
-          ? 'ORDER_CREATION_DISABLED'
-          : upper.includes('CYCLE_NOT_PURCHASABLE')
-            ? 'CYCLE_NOT_PURCHASABLE'
-            : upper.includes('DOWNGRADE_NOT_SUPPORTED')
-          ? 'DOWNGRADE_NOT_SUPPORTED'
-          : upper.includes('FREE_DOWNGRADE_NOT_SUPPORTED')
-            ? 'FREE_DOWNGRADE_NOT_SUPPORTED'
-            : upper.includes('CREDIT_EXCEEDS_TARGET')
-              ? 'CREDIT_EXCEEDS_TARGET'
-              : upper.includes('ZERO_AMOUNT_UPGRADE')
-                ? 'ZERO_AMOUNT_UPGRADE'
-                : upper.includes('BELOW_PAYOS_MIN')
-                  ? 'BELOW_PAYOS_MIN'
-                  : upper.includes('UNRECONCILED_PAYMENT_HISTORY')
-                    ? 'UNRECONCILED_PAYMENT_HISTORY'
-                    : upper.includes('PENDING_CONFLICTING_ORDER')
-                      ? 'PENDING_CONFLICTING_ORDER'
-                      : upper.includes('PROMO_NOT_FOUND')
-                        ? 'PROMO_NOT_FOUND'
-                        : upper.includes('PROMO_EXPIRED')
-                          ? 'PROMO_EXPIRED'
-                          : upper.includes('PROMO_NOT_STARTED')
-                            ? 'PROMO_NOT_STARTED'
-                            : upper.includes('PROMO_NOT_ACTIVE')
-                              ? 'PROMO_NOT_ACTIVE'
-                              : upper.includes('PROMO_PLAN_MISMATCH')
-                                ? 'PROMO_PLAN_MISMATCH'
-                                : upper.includes('PROMO_CYCLE_MISMATCH')
-                                  ? 'PROMO_CYCLE_MISMATCH'
-                                  : upper.includes('PROMO_RETURNING_ONLY')
-                                    ? 'PROMO_AUDIENCE_INELIGIBLE'
-                                    : upper.includes('PROMO_AUDIENCE_INELIGIBLE')
-                                    ? 'PROMO_AUDIENCE_INELIGIBLE'
-                                    : upper.includes('PROMO_LIMIT_REACHED')
-                                      ? 'PROMO_LIMIT_REACHED'
-                                      : upper.includes('PROMO_USER_LIMIT_REACHED')
-                                        ? 'PROMO_USER_LIMIT_REACHED'
-                                        : upper.includes('PROMO_INVALID_FINAL_PRICE')
-                                          ? 'PROMO_INVALID_FINAL_PRICE'
-                                          : upper.includes('TEST_ALLOWLIST_LIMIT_REACHED')
-                                            ? 'RATE_LIMIT_EXCEEDED'
-                                            : upper.includes('RATE_LIMIT_EXCEEDED')
-                                              ? 'RATE_LIMIT_EXCEEDED'
-                                              : upper.includes('IDEMPOTENCY_CONFLICT')
-                                                ? 'IDEMPOTENCY_CONFLICT'
-                                                : 'ORDER_CREATION_FAILED';
-      const status =
-        errorCode === 'PLAN_NOT_PURCHASABLE' ||
-        errorCode === 'ORDER_CREATION_DISABLED' ||
-        errorCode === 'CYCLE_NOT_PURCHASABLE' ||
-        errorCode === 'PROMO_AUDIENCE_INELIGIBLE'
-          ? 403
-          : errorCode === 'DOWNGRADE_NOT_SUPPORTED' ||
-              errorCode === 'FREE_DOWNGRADE_NOT_SUPPORTED' ||
-              errorCode === 'PENDING_CONFLICTING_ORDER' ||
-              errorCode === 'IDEMPOTENCY_CONFLICT' ||
-              errorCode === 'PROMO_LIMIT_REACHED' ||
-              errorCode === 'PROMO_USER_LIMIT_REACHED'
-            ? 409
-            : errorCode === 'RATE_LIMIT_EXCEEDED'
-              ? 429
-              : 400;
-      return jsonResponse({ ok: false, errorCode, message: orderRpcError.message }, corsHeaders, status);
+      const classified = classifyCreateOrderError(orderRpcError.message);
+      return jsonResponse(
+        { ok: false, errorCode: classified.errorCode, message: classified.message },
+        corsHeaders,
+        classified.status
+      );
     }
 
     const createdOrder = (orderRpcData as { order?: { id?: string } } | null)?.order;
@@ -508,7 +470,13 @@ serve(async (req: Request) => {
     typeof orderRow.plan_snapshot === 'object' && orderRow.plan_snapshot !== null
       ? (orderRow.plan_snapshot as Record<string, unknown>)
       : {};
-  const planDisplayName = String(snap.plan_name || 'Goi EduFlow V2');
+  // Tên mặt hàng gửi payOS: bỏ dấu tiếng Việt để tương thích mọi ngân hàng (VD "EduFlow BASIC Nhom")
+  const planDisplayName = String(snap.plan_name || 'Goi EduFlow V2')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .slice(0, 60);
   const transferDesc = formatPayosTransferDescription(String(orderRow.order_code));
   const expiredAtSeconds = Math.floor(
     Math.min(expiresMs || nowMs + 24 * 3600 * 1000, nowMs + 24 * 3600 * 1000) / 1000

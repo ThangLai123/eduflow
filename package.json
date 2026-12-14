@@ -9,7 +9,8 @@
     "test": "vitest run",
     "lint": "oxlint",
     "preview": "vite preview",
-    "verify:supabase": "node scripts/verify-supabase.js"
+    "verify:supabase": "node scripts/verify-supabase.js",
+    "test:sql": "node scripts/sql-tests/test_m17_group_subscriptions.mjs supabase/migrations supabase/migrations/proposed/20261214_17_v2_group_subscriptions_and_shared_ai_quota.sql"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",
@@ -29,6 +30,7 @@
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@types/jszip": "^3.4.0",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",

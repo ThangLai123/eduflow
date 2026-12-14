@@ -30,6 +30,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+import { mapQuotaDenial } from '../_shared/quota/quotaReasons.ts';
 import {
   buildLessonPlanPrompt,
   buildPeriodMetadata,
@@ -754,6 +755,15 @@ serve(async (req) => {
         corsHeaders
       );
     }
+    // Migration 17: quota nhóm, rate limit, giới hạn tác vụ đồng thời
+    const quotaDenial = mapQuotaDenial(reserve);
+    if (quotaDenial) {
+      return jsonResponse(
+        quotaDenial.status,
+        { success: false, errorCode: quotaDenial.errorCode, message: quotaDenial.message },
+        corsHeaders
+      );
+    }
     return jsonResponse(
       403,
       {
@@ -779,6 +789,9 @@ serve(async (req) => {
           error_code: errorCode,
           model_name: AI_MODEL,
           task_type: taskType,
+          // Nhà cung cấp đã trả kết quả (đã phát sinh chi phí) nhưng EduFlow không dùng được:
+          // vẫn hoàn lượt cho giáo viên, đồng thời đánh dấu để Admin đối soát chi phí thực.
+          provider_cost_incurred: errorCode === 'AI_INVALID_JSON' || errorCode === 'DB_SAVE_FAILED',
           ...(extraMetadata || {}),
         },
       });

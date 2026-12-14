@@ -75,6 +75,9 @@ function buildPublicOrderDto(row: Record<string, unknown>) {
     cancelled_at: row.cancelled_at ?? null,
     expires_at: row.expires_at,
     created_at: row.created_at,
+    subscription_scope: row.subscription_scope ?? snap.subscription_scope ?? 'personal',
+    seat_limit: row.seat_limit ?? snap.seat_limit ?? 1,
+    group_id: row.group_id ?? null,
     plan_snapshot: snap,
   };
 }
