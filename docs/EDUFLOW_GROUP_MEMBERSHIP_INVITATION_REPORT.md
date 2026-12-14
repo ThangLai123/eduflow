@@ -159,9 +159,11 @@ Thông báo không chứa token hay dữ liệu thanh toán (SEC7) và không g�
 | `anon` không gọi được RPC lời mời (SEC11); không dò được tài khoản qua API mời (I3, I10) | PASS |
 | Không có secret mới; không dùng Service Role Key ở web/Admin | Đạt (rà soát mã) |
 
-## 10. CẦN CHỦ DỰ ÁN DUYỆT
+## 10. CHÍNH SÁCH – ĐÃ DUYỆT 15/12/2026
 
-| Chính sách | Đề xuất (đang là mặc định) |
+**Chủ dự án đã duyệt toàn bộ bảng dưới đây như đề xuất (15/12/2026).** Các giá trị đã là mặc định trong Migration 19, không cần sửa code hay SQL.
+
+| Chính sách | Giá trị đã duyệt |
 |---|---|
 | Hạn lời mời | **7 ngày** (168 giờ) |
 | Liên kết chung | Chủ nhóm phải duyệt người vào |
