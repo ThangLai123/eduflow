@@ -322,6 +322,14 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
       setQuoteError(false);
       setServerQuote(quoteRes.data);
       setIdempotencyKey(createClientRequestId());
+      // Mã nhập hợp lệ nhưng kém hơn ưu đãi tự động -> máy chủ đã chọn ưu đãi có lợi hơn (không cộng dồn)
+      if (quoteRes.data.promoNote === 'BETTER_PROMO_APPLIED') {
+        setAppliedPromoCode(null);
+        setPromoFeedback(
+          `${quoteRes.data.promoNoteMessage || 'Hệ thống đã áp dụng ưu đãi có lợi hơn.'} (${quoteRes.data.promotionName || ''} -${formatVndAmount(quoteRes.data.promoDiscountVnd)})`
+        );
+        return;
+      }
       if (quoteRes.data.promoApplied && quoteRes.data.promoDiscountVnd > 0) {
         setAppliedPromoCode(normalized);
         setPromoFeedback(

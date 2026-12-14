@@ -30,6 +30,8 @@ const MOBILE_TAB_TITLES: Record<NavTab, string> = {
   quick_questions: 'Hỏi đáp nhanh',
   pricing: 'Gói dịch vụ',
   my_group: 'Nhóm của tôi',
+  offers: 'Ưu đãi & Giới thiệu',
+  help: 'Hướng dẫn',
   feedback: 'Hỗ trợ & Góp ý',
   settings: 'Cá nhân',
 };

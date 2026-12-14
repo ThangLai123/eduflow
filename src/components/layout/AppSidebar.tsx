@@ -11,6 +11,8 @@ import {
   MessageSquareHeart,
   CreditCard,
   Users,
+  Gift,
+  BookMarked,
   Lock,
   PanelLeftClose,
   PanelLeftOpen,
@@ -90,6 +92,16 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       id: 'my_group',
       label: 'Nhóm của tôi',
       icon: Users,
+    },
+    {
+      id: 'offers',
+      label: 'Ưu đãi & Giới thiệu',
+      icon: Gift,
+    },
+    {
+      id: 'help',
+      label: 'Hướng dẫn',
+      icon: BookMarked,
     },
     {
       id: 'feedback',

@@ -114,6 +114,9 @@ export interface UpgradeQuoteResult {
   pricingVersion: string | null;
   checkoutBlockCode: string | null;
   checkoutBlockMessage: string | null;
+  /** Migration 18: 'BETTER_PROMO_APPLIED' khi mã nhập kém hơn ưu đãi tự động được chọn */
+  promoNote: string | null;
+  promoNoteMessage: string | null;
 }
 
 /** Hình thức sử dụng gói: cá nhân hoặc nhóm (tối đa 3 tài khoản). */

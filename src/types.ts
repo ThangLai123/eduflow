@@ -15,6 +15,8 @@ export type NavTab =
   | 'saved_exams' 
   | 'pricing'
   | 'my_group'
+  | 'offers'
+  | 'help'
   | 'feedback'
   | 'settings';
 

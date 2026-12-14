@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { getMyRewards, type RewardItem } from '../services/growthService';
 import {
   createTeacherFeedback,
   listMyFeedback,
@@ -95,6 +96,9 @@ export const TeacherFeedbackView: React.FC = () => {
     setError('');
     try {
       setItems(await listMyFeedback());
+      // Trạng thái thưởng góp ý (Admin duyệt) – bỏ qua nếu máy chủ chưa có tính năng
+      const rw = await getMyRewards();
+      setFeedbackRewards(rw.ok ? rw.data.filter((r) => r.rewardType === 'feedback_plus_days') : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể tải góp ý.');
     } finally {
@@ -102,6 +106,7 @@ export const TeacherFeedbackView: React.FC = () => {
     }
   }, [user]);
 
+  const [feedbackRewards, setFeedbackRewards] = useState<RewardItem[]>([]);
   useEffect(() => { void load(); }, [load]);
 
   async function submit(event: React.FormEvent) {
@@ -238,7 +243,18 @@ export const TeacherFeedbackView: React.FC = () => {
             {items.map(item => <article key={item.id} className="rounded-lg border border-slate-200 p-3">
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] text-textSecondary">{dateTime(item.created_at)}</span>
-                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">{FEEDBACK_STATUSES[item.status] ?? item.status}</span>
+                <span className="flex items-center gap-1.5">
+                  {(() => {
+                    const rw = feedbackRewards.find((r) => r.sourceId === item.id);
+                    if (!rw) return null;
+                    return (
+                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                        {rw.status === 'granted' ? `Đã cấp ${rw.days} ngày PLUS` : rw.status === 'pending' ? `Được thưởng ${rw.days} ngày PLUS` : 'Thưởng không còn hiệu lực'}
+                      </span>
+                    );
+                  })()}
+                  <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">{FEEDBACK_STATUSES[item.status] ?? item.status}</span>
+                </span>
               </div>
               <p className="text-[11px] font-semibold text-primary">{FEEDBACK_CATEGORIES[item.category] ?? item.category}</p>
               <h4 className="mt-0.5 break-words text-[13px] font-bold text-textPrimary">{item.title}</h4>

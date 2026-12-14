@@ -36,6 +36,13 @@ import {
   readPendingInviteToken,
   savePendingInviteToken,
 } from './services/groupSubscriptionService';
+import {
+  captureReferralFromUrl,
+  claimReferralCode,
+  clearStoredReferralCode,
+  isFinalReferralOutcome,
+  readStoredReferralCode,
+} from './services/growthService';
 import type { NavTab, StudentGradeRow, MetaInfo, ExamModuleSection, ClassItem } from './types';
 import type { QuickQuestionSourceReference } from './types/quickQuestions';
 import type { TeacherLessonMaterial } from './types/weeklyLessonPlan';
@@ -73,6 +80,12 @@ const QuickQuestionsView = lazy(() =>
 );
 const TeacherFeedbackView = lazy(() =>
   import('./components/TeacherFeedbackView').then((m) => ({ default: m.TeacherFeedbackView }))
+);
+const OffersCenterView = lazy(() =>
+  import('./components/growth/OffersCenterView').then((m) => ({ default: m.OffersCenterView }))
+);
+const HelpCenterView = lazy(() =>
+  import('./components/growth/HelpCenterView').then((m) => ({ default: m.HelpCenterView }))
 );
 const MyGroupView = lazy(() =>
   import('./components/subscription/MyGroupView').then((m) => ({ default: m.MyGroupView }))
@@ -204,6 +217,19 @@ function MainLayout() {
     if (saved || pendingReturnId) {
       setCurrentTab('pricing');
     }
+  }, [user]);
+
+  // Liên kết giới thiệu (?ref=EDU-XXXXXX): giữ qua đăng ký/xác minh email, ghi nhận 1 lần sau khi đăng nhập.
+  // Máy chủ tự kiểm tra tự giới thiệu, vòng lặp, khách đã mua, thời hạn ghi nhận.
+  useEffect(() => {
+    captureReferralFromUrl();
+    if (!user) return;
+    const stored = readStoredReferralCode();
+    if (!stored) return;
+    void claimReferralCode(stored).then((res) => {
+      const outcome = res.ok ? (res.data.ok ? null : res.data.code) : res.code;
+      if (res.ok && isFinalReferralOutcome(outcome)) clearStoredReferralCode();
+    });
   }, [user]);
 
   // Liên kết mời nhóm (?group_invite=...): lưu tạm qua đăng nhập, sau đó mở mục Nhóm của tôi.
@@ -471,6 +497,8 @@ function MainLayout() {
     currentTab === 'analytics' ||
     currentTab === 'pricing' ||
     currentTab === 'my_group' ||
+    currentTab === 'offers' ||
+    currentTab === 'help' ||
     currentTab === 'feedback' ||
     currentTab === 'classes_students' ||
     currentTab === 'exam_practice' ||
@@ -676,6 +704,22 @@ function MainLayout() {
             {currentTab === 'my_group' && (
               <Suspense fallback={<ModuleLoadingFallback />}>
                 <MyGroupView onNavigate={handleSelectTab} />
+              </Suspense>
+            )}
+          </div>
+
+          {/* Ưu đãi & Giới thiệu, Trung tâm hướng dẫn */}
+          <div className={currentTab === 'offers' ? 'block' : 'hidden'}>
+            {currentTab === 'offers' && (
+              <Suspense fallback={<ModuleLoadingFallback />}>
+                <OffersCenterView onNavigate={handleSelectTab} />
+              </Suspense>
+            )}
+          </div>
+          <div className={currentTab === 'help' ? 'block' : 'hidden'}>
+            {currentTab === 'help' && (
+              <Suspense fallback={<ModuleLoadingFallback />}>
+                <HelpCenterView onNavigate={handleSelectTab} />
               </Suspense>
             )}
           </div>

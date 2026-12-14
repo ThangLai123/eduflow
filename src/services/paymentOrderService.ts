@@ -772,6 +772,8 @@ export async function getMyUpgradeQuote(
         pricingVersion: typeof r.pricing_version === 'string' ? r.pricing_version : null,
         checkoutBlockCode: typeof r.checkout_block_code === 'string' ? r.checkout_block_code : null,
         checkoutBlockMessage: typeof r.checkout_block_message === 'string' ? r.checkout_block_message : null,
+        promoNote: typeof r.promo_note === 'string' ? r.promo_note : null,
+        promoNoteMessage: typeof r.promo_note_message === 'string' ? r.promo_note_message : null,
       },
     };
   } catch (err) {

@@ -52,6 +52,8 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     quick_questions: 'Trợ lý hỏi đáp nhanh',
     pricing: 'Gói dịch vụ & Bảng giá',
     my_group: 'Nhóm của tôi',
+    offers: 'Ưu đãi & Giới thiệu',
+    help: 'Hướng dẫn sử dụng',
     settings: 'Cài đặt',
     feedback: 'Góp ý & Phản hồi',
   };
