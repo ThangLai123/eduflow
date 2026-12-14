@@ -12,11 +12,12 @@
 - Quyền lợi: duy nhất `fn_v2_entitlement_core` (wrapper `fn_v2_resolve_effective_entitlement` giữ chữ ký 30 cột).
 - Quota AI: duy nhất `rpc_reserve_ai_quota` (mọi endpoint AI máy chủ phải đi qua). Quota thành viên/cá nhân đếm toàn bộ lượt của người dùng; quota nhóm đếm theo `group_id`.
 - Báo giá/đơn/kích hoạt: `fn_v2_compute_subscription_quote` → `create_subscription_order` → `rpc_activate_paid_subscription` (webhook & payment-status dùng chung).
+- Ưu đãi (Migration 18, đề xuất): báo giá tính mọi ưu đãi hợp lệ và chọn 1 ưu đãi giảm nhiều nhất (không cộng dồn) qua `fn_v2_evaluate_promotion`. Giới thiệu/thưởng/cộng tác viên dùng `referral_*`, `reward_ledger`, `affiliate_*`; xử lý sau kích hoạt bằng trigger `trg_v2_growth_on_activation`. Cấu hình ở `system_settings.growth_programs` (mặc định TẮT). Báo cáo: `docs/EDUFLOW_V2_PROMOTION_REFERRAL_AFFILIATE_REPORT.md`.
 - Tài liệu: `docs/EDUFLOW_GROUP_SUBSCRIPTION_*.md`, báo cáo `docs/EDUFLOW_V2_GROUP_SUBSCRIPTION_PAYMENT_FINAL_REPORT.md`. Việc tiếp theo: `docs/EDUFLOW_GROUP_SUBSCRIPTION_NEXT_ACTION.md`.
 
 ## Lệnh kiểm thử
-- `npm run test:sql` – chạy migration 01→16 + 17 trên PostgreSQL 17 (PGlite) và 81 kịch bản (RLS bằng phiên `authenticated` thật).
-- `npx tsc -b`, `npx vitest run`, `npm run build`, `npx oxlint` (2 lỗi cũ ở `LectureEditor.tsx` là có sẵn).
+- `npm run test:sql` – chạy migration 01→16 + 17 + teacher_feedback + 18 trên PostgreSQL 17 (PGlite): 83 kịch bản M17 + 66 kịch bản M18 (RLS bằng phiên `authenticated` thật).
+- `npx tsc -b`, `npx vitest run`, `npm run build`, `npx oxlint` .
 - Edge: `deno check supabase/functions/<fn>/index.ts`, `deno test --allow-env supabase/functions/_shared/`.
 - Admin: `npx tsc -b`, `npx vitest run`, `npm run build` trong `eduflow-bank-admin`.
 
