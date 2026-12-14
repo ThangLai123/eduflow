@@ -84,3 +84,36 @@ describe('mappers', () => {
     expect(usagePercent(0, 0)).toBe(0);
   });
 });
+
+import { resolveGroupCardAction } from '../../components/subscription/GroupPricingSection';
+
+describe('resolveGroupCardAction (nhãn nút gói nhóm)', () => {
+  const none = { personalPlanCode: null, groupRole: null, groupPlanCode: null, groupActive: false } as const;
+  it('khách chưa đăng nhập', () => {
+    expect(resolveGroupCardAction('basic', null, true).kind).toBe('login');
+  });
+  it('FREE mua mới', () => {
+    expect(resolveGroupCardAction('plus', { ...none }, false)).toEqual({ kind: 'buy', label: 'Mua gói nhóm' });
+  });
+  it('BASIC cá nhân -> BASIC/PLUS nhóm là chuyển có khấu trừ', () => {
+    const acc = { ...none, personalPlanCode: 'basic' as const };
+    expect(resolveGroupCardAction('basic', acc, false).kind).toBe('upgrade');
+    expect(resolveGroupCardAction('plus', acc, false).kind).toBe('upgrade');
+  });
+  it('PLUS cá nhân -> BASIC nhóm bị chặn', () => {
+    expect(resolveGroupCardAction('basic', { ...none, personalPlanCode: 'plus' }, false).kind).toBe('blocked');
+  });
+  it('chủ nhóm BASIC: gia hạn BASIC, nâng cấp PLUS', () => {
+    const acc = { ...none, groupRole: 'owner' as const, groupPlanCode: 'basic' as const, groupActive: true };
+    expect(resolveGroupCardAction('basic', acc, false).kind).toBe('renew');
+    expect(resolveGroupCardAction('plus', acc, false).kind).toBe('upgrade');
+  });
+  it('chủ nhóm PLUS không hạ cấp; nhóm hết hạn thì gia hạn', () => {
+    const acc = { ...none, groupRole: 'owner' as const, groupPlanCode: 'plus' as const, groupActive: true };
+    expect(resolveGroupCardAction('basic', acc, false).kind).toBe('blocked');
+    expect(resolveGroupCardAction('plus', { ...acc, groupActive: false }, false).kind).toBe('renew');
+  });
+  it('thành viên nhóm khác không mua nhóm', () => {
+    expect(resolveGroupCardAction('plus', { ...none, groupRole: 'member', groupPlanCode: 'plus', groupActive: true }, false).kind).toBe('blocked');
+  });
+});

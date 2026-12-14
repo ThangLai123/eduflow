@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -182,20 +182,15 @@ export const LectureEditor: React.FC<LectureEditorProps> = ({
   const g = content.generalInfo;
   const srcRef = g.sourceReference;
 
-  const activeSectionIndex = useMemo(
-    () => content.sections.findIndex((s) => s.sectionId === activeNodeId),
-    [content.sections, activeNodeId]
-  );
+  // Tính trực tiếp (rẻ) thay vì useMemo sau early return – tránh vi phạm thứ tự Hook khi material thay đổi
+  const activeSectionIndex = content.sections.findIndex((s) => s.sectionId === activeNodeId);
   const activeSection: LectureKnowledgeSection | null =
     activeSectionIndex >= 0 ? content.sections[activeSectionIndex] : null;
 
-  const totalAllocatedMinutes = useMemo(
-    () =>
-      Math.max(0, Number(content.opening.durationMinutes) || 0) +
-      content.sections.reduce((s, sec) => s + Math.max(0, Number(sec.durationMinutes) || 0), 0) +
-      Math.max(0, Number(content.closing.durationMinutes) || 0),
-    [content.opening.durationMinutes, content.sections, content.closing.durationMinutes]
-  );
+  const totalAllocatedMinutes =
+    Math.max(0, Number(content.opening.durationMinutes) || 0) +
+    content.sections.reduce((s, sec) => s + Math.max(0, Number(sec.durationMinutes) || 0), 0) +
+    Math.max(0, Number(content.closing.durationMinutes) || 0);
 
   const showNotice = (msg: string) => {
     setActionFeedback(msg);

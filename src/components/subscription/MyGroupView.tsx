@@ -324,12 +324,16 @@ export const MyGroupView: React.FC<MyGroupViewProps> = ({ onNavigate }) => {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
             <p className="text-[11px] text-slate-500">Trạng thái</p>
             <p className={`font-bold mt-0.5 ${group.isActive ? 'text-emerald-700' : 'text-rose-700'}`}>
               {group.groupStatus === 'suspended' ? 'Tạm khóa' : group.isActive ? 'Đang hoạt động' : 'Gói nhóm đã hết hạn'}
             </p>
+          </div>
+          <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+            <p className="text-[11px] text-slate-500">Bắt đầu</p>
+            <p className="font-bold text-slate-900 mt-0.5">{fmtDate(group.startedAt)}</p>
           </div>
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
             <p className="text-[11px] text-slate-500">Hết hạn</p>

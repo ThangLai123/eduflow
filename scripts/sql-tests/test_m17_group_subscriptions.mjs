@@ -244,6 +244,12 @@ check('E3 BASIC group -> PLUS group is upgrade with credit', qGU.action_type ===
 const gu = await buyAndPay(U.owner, 'plus', 'quarterly', 'group');
 const m1Plus = (await as(U.m1, `SELECT * FROM public.get_my_subscription()`)).rows[0];
 check('E4 group upgrade activates, members get PLUS, same group', gu.act.ok && gu.act.group_id === gid && m1Plus.effective_plan_code === 'plus', JSON.stringify(gu.act));
+const m1Ent = (await as(U.m1, `SELECT feature_codes FROM public.get_my_entitlements()`)).rows[0].feature_codes;
+check('E4b PLUS group member unlocks PLUS tools (sidebar/hasFeature source)', ['lecture.generate', 'quick_questions.generate', 'assessment.generate', 'lesson_plan.create_period'].every((c) => m1Ent.includes(c)), JSON.stringify(m1Ent));
+await as(U.admin, `SELECT public.admin_set_group_quota_override($1, '{}'::jsonb, 'clear test override')`, [gid]); await clearRecent(U.m1);
+const m1Ai = await reserve(U.m1, 'lecture.generate'); await finalize(U.m1, m1Ai.usage_id, 'succeeded');
+const m1AiSrc = (await db.query(`SELECT quota_source, group_id FROM public.ai_usage WHERE id=$1`, [m1Ai.usage_id])).rows[0];
+check('E4c PLUS group member can run PLUS AI, counted on group', m1Ai.allowed && m1AiSrc.quota_source === 'group' && m1AiSrc.group_id === gid, JSON.stringify(m1Ai));
 const qDown = await quote(U.owner, 'basic', 'monthly', 'group');
 check('E5 PLUS group -> BASIC group blocked', qDown.eligible === false && qDown.block_code === 'DOWNGRADE_NOT_SUPPORTED');
 const qG2P = await quote(U.owner, 'plus', 'monthly', 'personal');

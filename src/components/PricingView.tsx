@@ -48,11 +48,17 @@ import {
 } from '../services/promotionAndCmsService';
 import type { NavTab } from '../types';
 import type { SubscriptionScope } from '../types/paymentOrder';
-import { GroupPricingSection } from './subscription/GroupPricingSection';
 import {
+  GroupPricingSection,
+  type GroupAccountState,
+  type GroupPlansUnavailableReason,
+} from './subscription/GroupPricingSection';
+import {
+  getMyGroup,
   getPublicGroupPlans,
   PRICING_SCOPE_HINT_KEY,
   type GroupPlanRecord,
+  type MyGroupView,
 } from '../services/groupSubscriptionService';
 
 function readInitialScope(): SubscriptionScope {
@@ -90,12 +96,18 @@ export const PricingView: React.FC<PricingViewProps> = ({
   const [returnOrderResult, setReturnOrderResult] = useState<PaymentOrderRecord | null>(null);
   const [checkoutEligibility, setCheckoutEligibility] = useState<CheckoutEligibility | null>(null);
   const [activePromotions, setActivePromotions] = useState<PublicPromotionItem[]>([]);
+  // Bảng so sánh: thu gọn theo nhóm chức năng (mặc định chỉ mở nhóm đầu tiên)
+  const [openMatrixCategories, setOpenMatrixCategories] = useState<Set<string>>(
+    () => new Set(FEATURE_MATRIX_CATEGORIES.slice(0, 1).map((c) => c.id))
+  );
   // Hình thức: Cá nhân / Nhóm 1–3 người (giá nhóm lấy từ subscription_group_plans)
   const [scope, setScope] = useState<SubscriptionScope>(readInitialScope);
   const [checkoutScope, setCheckoutScope] = useState<SubscriptionScope>('personal');
   const [groupPlans, setGroupPlans] = useState<GroupPlanRecord[] | null>(null);
   const [groupPlansLoading, setGroupPlansLoading] = useState(false);
-  const [groupPlansError, setGroupPlansError] = useState<string | null>(null);
+  const [groupPlansUnavailable, setGroupPlansUnavailable] = useState<GroupPlansUnavailableReason | null>(null);
+  // Nhóm của tài khoản (nếu có) – chỉ để chọn nhãn nút / gói đang dùng; quyền thật do máy chủ quyết định
+  const [myGroup, setMyGroup] = useState<MyGroupView | null>(null);
   const [groupPlansSeed, setGroupPlansSeed] = useState(0);
   const { user, profile } = useAuth();
   const subscriptionCtx = useSubscription();
@@ -111,6 +123,21 @@ export const PricingView: React.FC<PricingViewProps> = ({
     };
   }, []);
 
+  // Nhóm của tài khoản: dùng cho nhãn Gia hạn / Nâng cấp / Đang dùng. Bỏ qua khi máy chủ chưa có gói nhóm.
+  useEffect(() => {
+    if (isPublicMode || !user) {
+      setMyGroup(null);
+      return;
+    }
+    let cancelled = false;
+    void getMyGroup().then((res) => {
+      if (!cancelled) setMyGroup(res.ok ? res.data : null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isPublicMode, user, subscriptionCtx.lastSyncedAt]);
+
   // Bảng giá nhóm (chỉ tải khi cần hiển thị chế độ Nhóm)
   useEffect(() => {
     if (scope !== 'group') return;
@@ -121,10 +148,11 @@ export const PricingView: React.FC<PricingViewProps> = ({
       setGroupPlansLoading(false);
       if (res.ok) {
         setGroupPlans(res.data);
-        setGroupPlansError(null);
+        setGroupPlansUnavailable(res.data.length === 0 ? 'empty' : null);
       } else {
         setGroupPlans(null);
-        setGroupPlansError(res.code === 'RPC_NOT_DEPLOYED' ? 'Gói nhóm sắp ra mắt.' : res.message);
+        // Phân biệt: máy chủ chưa triển khai gói nhóm (Migration 17) vs lỗi kết nối
+        setGroupPlansUnavailable(res.code === 'RPC_NOT_DEPLOYED' ? 'not_deployed' : 'network');
       }
     });
     return () => {
@@ -201,10 +229,23 @@ export const PricingView: React.FC<PricingViewProps> = ({
     : overridePlanCode !== undefined
       ? overridePlanCode
       : subscriptionCtx.activeOverride?.basePlanCode ?? subscriptionCtx.basePlanCode ?? subscriptionCtx.effectivePlanCode;
-  const hasActivePaidBasic =
-    Boolean(!isPublicMode && subscriptionCtx.isReady && purchasedBasePlanCode === 'basic' && !subscriptionCtx.isExpired);
-  const hasActivePaidPlus =
-    Boolean(!isPublicMode && subscriptionCtx.isReady && purchasedBasePlanCode === 'plus' && !subscriptionCtx.isExpired);
+  // Chủ nhóm: subscription của chính họ là phạm vi nhóm -> không coi là gói cá nhân
+  const isActiveGroupOwner = Boolean(!isPublicMode && myGroup?.role === 'owner' && myGroup.isActive);
+  const isActiveGroupMember = Boolean(!isPublicMode && myGroup?.role === 'member' && myGroup.isActive);
+  const hasActivePaidBasic = Boolean(
+    !isPublicMode && subscriptionCtx.isReady && purchasedBasePlanCode === 'basic' && !subscriptionCtx.isExpired && !isActiveGroupOwner
+  );
+  const hasActivePaidPlus = Boolean(
+    !isPublicMode && subscriptionCtx.isReady && purchasedBasePlanCode === 'plus' && !subscriptionCtx.isExpired && !isActiveGroupOwner
+  );
+  const groupAccountState: GroupAccountState | null = isPublicMode
+    ? null
+    : {
+        personalPlanCode: hasActivePaidPlus ? 'plus' : hasActivePaidBasic ? 'basic' : null,
+        groupRole: myGroup ? myGroup.role : null,
+        groupPlanCode: myGroup ? myGroup.planCode : null,
+        groupActive: Boolean(myGroup?.isActive),
+      };
 
   const formattedBaseExpiryDate = useMemo(() => {
     if (!subscriptionCtx.expiresAt) return '';
@@ -307,7 +348,10 @@ export const PricingView: React.FC<PricingViewProps> = ({
     // để giáo viên vẫn được mua BASIC hoặc PLUS bình thường.
     const isCurrentPlan =
       hasVerifiedAccountPlan &&
-      (hasTemporaryOverride ? purchasedBasePlanCode === plan.code : effectivePlanCode === plan.code);
+      !isActiveGroupOwner &&
+      (hasTemporaryOverride || isActiveGroupMember
+        ? purchasedBasePlanCode === plan.code
+        : effectivePlanCode === plan.code);
 
     const handleOpenCheckout = (
       targetCode: Exclude<SubscriptionPlanCode, 'free'>,
@@ -328,6 +372,15 @@ export const PricingView: React.FC<PricingViewProps> = ({
       setCheckoutPlanCode(targetCode);
       setCheckoutRequestType(reqType);
     };
+
+    // Chủ nhóm đang dùng gói nhóm: gói cá nhân chỉ mua được khi gói nhóm hết hạn (chính sách máy chủ)
+    if (isActiveGroupOwner && (plan.code === 'basic' || plan.code === 'plus')) {
+      return (
+        <div className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-center text-xs font-semibold text-slate-700">
+          Bạn đang dùng gói {myGroup?.planCode.toUpperCase()} nhóm.
+        </div>
+      );
+    }
 
     if (isCurrentPlan) {
       return (
@@ -750,7 +803,8 @@ export const PricingView: React.FC<PricingViewProps> = ({
           billingCycle={billingCycle}
           plans={groupPlans}
           loading={groupPlansLoading}
-          errorMessage={groupPlansError}
+          unavailableReason={groupPlansUnavailable}
+          account={groupAccountState}
           isPublicMode={isPublicMode}
           allowlistGroup={Boolean(
             !isPublicMode &&
@@ -765,13 +819,25 @@ export const PricingView: React.FC<PricingViewProps> = ({
         />
       )}
 
+      {scope === 'personal' && myGroup?.isActive && (
+        <p className="text-center text-xs text-slate-600">
+          Bạn đang dùng gói <strong>{myGroup.planCode.toUpperCase()} nhóm</strong> ({myGroup.name}).{' '}
+          <button type="button" onClick={() => onNavigate?.('my_group')} className="text-primary font-semibold underline cursor-pointer">
+            Xem nhóm
+          </button>
+        </p>
+      )}
+
       {/* 2. Lưới 3 Thẻ Gói (FREE – BASIC – PLUS) */}
       <div className={scope === 'group' ? 'hidden' : 'grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch'}>
         {displayPlans.map((plan) => {
           const priceInfo = formatPlanPriceDisplay(plan, billingCycle);
           const isCurrentPlan =
             hasVerifiedAccountPlan &&
-            (hasTemporaryOverride ? purchasedBasePlanCode === plan.code : effectivePlanCode === plan.code);
+            !isActiveGroupOwner &&
+            (hasTemporaryOverride || isActiveGroupMember
+              ? purchasedBasePlanCode === plan.code
+              : effectivePlanCode === plan.code);
           const isTrialBadgeOnPlus = isPlusTrialActive && plan.code === 'plus';
           const baseCyclePrice =
             billingCycle === 'monthly'
@@ -970,14 +1036,28 @@ export const PricingView: React.FC<PricingViewProps> = ({
               {FEATURE_MATRIX_CATEGORIES.map((category) => (
                 <React.Fragment key={category.id}>
                   <tr className="bg-slate-50/60">
-                    <td
-                      colSpan={4}
-                      className="py-2.5 px-4 text-xs font-extrabold text-slate-800 tracking-tight"
-                    >
-                      {category.title}
+                    <td colSpan={4} className="p-0">
+                      <button
+                        type="button"
+                        aria-expanded={openMatrixCategories.has(category.id)}
+                        onClick={() =>
+                          setOpenMatrixCategories((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(category.id)) next.delete(category.id);
+                            else next.add(category.id);
+                            return next;
+                          })
+                        }
+                        className="w-full flex items-center justify-between py-2.5 px-4 text-left text-xs font-extrabold text-slate-800 tracking-tight cursor-pointer hover:bg-slate-100/70"
+                      >
+                        <span>{category.title}</span>
+                        <span className="text-[11px] font-semibold text-slate-500">
+                          {openMatrixCategories.has(category.id) ? 'Thu gọn' : `Xem ${category.rows.length} mục`}
+                        </span>
+                      </button>
                     </td>
                   </tr>
-                  {category.rows.map((row) => (
+                  {openMatrixCategories.has(category.id) && category.rows.map((row) => (
                     <tr key={row.featureCode} className="hover:bg-slate-50/40 transition-colors">
                       <td className="py-3 px-4 align-top">
                         <div className="flex items-center gap-2 flex-wrap">
