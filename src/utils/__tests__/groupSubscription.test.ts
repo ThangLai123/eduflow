@@ -8,7 +8,14 @@ import {
   mapMyGroup,
   readInviteTokenFromUrl,
   usagePercent,
+  describeHistoryItem,
+  invitableSeats,
+  mapIncomingInvitations,
+  savePendingInviteToken,
+  readPendingInviteToken,
+  clearPendingInviteToken,
 } from '../../services/groupSubscriptionService';
+import { countUnread, mapNotificationRow, notificationTarget } from '../../services/notificationService';
 
 const TOKEN = 'a'.repeat(64);
 
@@ -44,7 +51,9 @@ describe('invite token helpers', () => {
   });
   it('builds and reads invite link', () => {
     const link = buildInviteLink('https://eduflow.example/', TOKEN);
-    expect(link).toBe(`https://eduflow.example/?group_invite=${TOKEN}`);
+    expect(link).toBe(`https://eduflow.example/group/invite/${TOKEN}`);
+    expect(readInviteTokenFromUrl('', `/group/invite/${TOKEN}`)).toBe(TOKEN);
+    expect(readInviteTokenFromUrl('', '/group/invite/../../evil')).toBeNull();
     expect(readInviteTokenFromUrl(`?group_invite=${TOKEN}&x=1`)).toBe(TOKEN);
     expect(readInviteTokenFromUrl('?group_invite=<script>')).toBeNull();
   });
@@ -115,5 +124,58 @@ describe('resolveGroupCardAction (nhãn nút gói nhóm)', () => {
   });
   it('thành viên nhóm khác không mua nhóm', () => {
     expect(resolveGroupCardAction('plus', { ...none, groupRole: 'member', groupPlanCode: 'plus', groupActive: true }, false).kind).toBe('blocked');
+  });
+});
+
+describe('group invitation helpers (Migration 19)', () => {
+  it('pending invite survives sign-up/verification for 7 days only', () => {
+    const store: Record<string, string> = {};
+    const ls = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
+    Object.defineProperty(globalThis, 'localStorage', { value: ls, configurable: true });
+    Object.defineProperty(globalThis, 'sessionStorage', { value: ls, configurable: true });
+    savePendingInviteToken(TOKEN, 1000);
+    expect(readPendingInviteToken(1000 + 6 * 86400000)).toBe(TOKEN);
+    expect(readPendingInviteToken(1000 + 8 * 86400000)).toBeNull();
+    savePendingInviteToken('not-a-token', 1000);
+    expect(readPendingInviteToken(1000)).toBeNull();
+    savePendingInviteToken(TOKEN, 1000);
+    clearPendingInviteToken();
+    expect(readPendingInviteToken(1000)).toBeNull();
+  });
+  it('invitable seats count pending invites and join requests', () => {
+    expect(invitableSeats(3, 1, 0)).toBe(2);
+    expect(invitableSeats(3, 2, 1)).toBe(0);
+    expect(invitableSeats(3, 3, 0)).toBe(0);
+  });
+  it('history labels', () => {
+    expect(describeHistoryItem({ eventType: 'member_joined', createdAt: '', targetName: 'Lan' })).toBe('Lan tham gia nhóm');
+    expect(describeHistoryItem({ eventType: 'group_renewed', createdAt: '', targetName: null })).toBe('Gia hạn gói');
+  });
+  it('maps in-app invitations without token', () => {
+    const rows = mapIncomingInvitations([{ id: 'i1', group_name: 'Tổ Toán', owner_name: 'An', plan_code: 'plus', invite_expires_at: '2026-12-20T00:00:00Z' }]);
+    expect(rows[0]).toMatchObject({ id: 'i1', groupName: 'Tổ Toán', planCode: 'plus' });
+    expect(JSON.stringify(rows)).not.toMatch(/token/);
+  });
+  it('maps owner view with requests, history and policy', () => {
+    const g = mapMyGroup({ has_group: true, role: 'owner', seats_reserved: 1, invitations: [{ id: 'x', status: 'requested', requester_name: 'Bình' }], history: [{ event_type: 'member_left', target_name: 'C' }], policy: { invite_ttl_hours: 168, open_link_requires_approval: true } })!;
+    expect(g.seatsReserved).toBe(1);
+    expect(g.invitations[0]).toMatchObject({ status: 'requested', requesterName: 'Bình' });
+    expect(g.history[0].eventType).toBe('member_left');
+    expect(g.policy.inviteTtlHours).toBe(168);
+  });
+  it('maps new server error codes', () => {
+    expect(classifyGroupError('EMAIL_NOT_VERIFIED: x').code).toBe('EMAIL_NOT_VERIFIED');
+    expect(classifyGroupError('GROUP_CHURN_LIMIT: x').code).toBe('GROUP_CHURN_LIMIT');
+    expect(classifyGroupError('JOIN_ALREADY_REQUESTED: x').code).toBe('JOIN_ALREADY_REQUESTED');
+  });
+});
+
+describe('notificationService', () => {
+  it('maps rows, counts unread and routes group notifications to My Group', () => {
+    const n = [mapNotificationRow({ id: '1', notification_type: 'group_member_joined', title: 't', body: 'b', is_read: false }), mapNotificationRow({ id: '2', notification_type: 'trial_expired', is_read: true })];
+    expect(countUnread(n)).toBe(1);
+    expect(notificationTarget('group_invite_received')).toBe('my_group');
+    expect(notificationTarget('trial_expired')).toBe('pricing');
+    expect(notificationTarget('other')).toBeNull();
   });
 });

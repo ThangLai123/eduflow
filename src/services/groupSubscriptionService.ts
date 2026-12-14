@@ -37,8 +37,30 @@ export interface GroupMemberView {
 export interface GroupInvitationView {
   id: string;
   invitedEmail: string | null;
+  /** pending = lời mời đang chờ; requested = người có liên kết mở đã xin vào, chờ chủ nhóm duyệt */
+  status: 'pending' | 'requested';
   expiresAt: string;
   createdAt: string;
+  requesterName: string | null;
+  requestedAt: string | null;
+  reissueCount: number;
+}
+
+export interface GroupHistoryItem {
+  eventType: string;
+  createdAt: string;
+  targetName: string | null;
+}
+
+/** Lời mời gửi tới email đã xác minh của tôi (hiển thị trong ứng dụng, không có token). */
+export interface IncomingGroupInvitation {
+  id: string;
+  groupName: string;
+  ownerName: string;
+  planCode: GroupPlanCode;
+  planName: string;
+  expiresAt: string | null;
+  inviteExpiresAt: string;
 }
 
 export interface MyGroupView {
@@ -56,9 +78,13 @@ export interface MyGroupView {
   expiresAt: string | null;
   seatLimit: number;
   seatsUsed: number;
+  /** Chỉ chủ nhóm: số chỗ đang được lời mời / yêu cầu giữ */
+  seatsReserved: number;
   ownerName: string;
   members: GroupMemberView[];
   invitations: GroupInvitationView[];
+  history: GroupHistoryItem[];
+  policy: { inviteTtlHours: number; openLinkRequiresApproval: boolean; maxRemovalsPer30Days: number };
   quota: {
     groupDailyLimit: number;
     groupDailyUsed: number;
@@ -82,6 +108,15 @@ export interface InvitationPreview {
   seatsUsed: number;
   seatLimit: number;
   hasPersonalPaidPlan: boolean;
+  requiresApproval: boolean;
+  emailRestricted: boolean;
+  leavesInactiveGroup: boolean;
+  inviteExpiresAt: string | null;
+}
+
+export interface AcceptInvitationResult {
+  status: 'joined' | 'requested';
+  alreadyMember: boolean;
 }
 
 export type GroupServiceResult<T> =
@@ -115,6 +150,12 @@ export const GROUP_ERROR_MESSAGES: Record<string, string> = {
   NOT_IN_GROUP: 'Bạn chưa thuộc nhóm nào.',
   OWNER_CANNOT_LEAVE: 'Chủ nhóm không thể rời nhóm.',
   INVALID_GROUP_NAME: 'Tên nhóm cần từ 2 đến 80 ký tự.',
+  EMAIL_NOT_VERIFIED: 'Vui lòng xác minh email trước khi tham gia nhóm.',
+  JOIN_ALREADY_REQUESTED: 'Bạn đã gửi yêu cầu tham gia. Hãy chờ chủ nhóm duyệt.',
+  DUPLICATE_INVITE: 'Email này đã có lời mời đang chờ. Hãy dùng "Tạo lại liên kết".',
+  GROUP_CHURN_LIMIT: 'Nhóm đã thay đổi thành viên quá số lần cho phép trong 30 ngày.',
+  INVITE_NOT_PENDING: 'Lời mời không còn hiệu lực. Hãy tạo lời mời mới.',
+  REQUEST_NOT_FOUND: 'Yêu cầu không còn chờ duyệt.',
   RPC_NOT_DEPLOYED: 'Tính năng gói nhóm chưa được kích hoạt trên máy chủ.',
   NETWORK_ERROR: 'Lỗi kết nối. Vui lòng thử lại.',
 };
@@ -139,12 +180,20 @@ export function isValidInviteToken(token: string | null | undefined): token is s
   return typeof token === 'string' && INVITE_TOKEN_REGEX.test(token.trim());
 }
 
+export const INVITE_PATH_PREFIX = '/group/invite/';
+
 export function buildInviteLink(origin: string, token: string): string {
   const base = origin.replace(/\/+$/, '');
-  return `${base}/?group_invite=${encodeURIComponent(token)}`;
+  return `${base}${INVITE_PATH_PREFIX}${encodeURIComponent(token)}`;
 }
 
-export function readInviteTokenFromUrl(search?: string): string | null {
+/** Đọc token từ đường dẫn /group/invite/<token> (hoặc dạng cũ ?group_invite=). Chỉ chấp nhận 64 ký tự hex. */
+export function readInviteTokenFromUrl(search?: string, pathname?: string): string | null {
+  const path = typeof pathname === 'string' ? pathname : typeof search === 'string' ? '' : typeof window !== 'undefined' ? window.location.pathname : '';
+  if (path.startsWith(INVITE_PATH_PREFIX)) {
+    const seg = path.slice(INVITE_PATH_PREFIX.length).split('/')[0];
+    return isValidInviteToken(seg) ? seg.trim() : null;
+  }
   const raw = typeof search === 'string' ? search : typeof window !== 'undefined' ? window.location.search : '';
   try {
     const value = new URLSearchParams(raw).get('group_invite');
@@ -154,28 +203,51 @@ export function readInviteTokenFromUrl(search?: string): string | null {
   }
 }
 
+/** Xóa token khỏi thanh địa chỉ (không để lộ trong lịch sử / ảnh chụp màn hình). Chỉ đổi về đường dẫn nội bộ "/". */
+export function stripInviteFromAddressBar(): void {
+  if (typeof window === 'undefined' || !window.history?.replaceState) return;
+  const url = new URL(window.location.href);
+  const hadPath = url.pathname.startsWith(INVITE_PATH_PREFIX);
+  const hadQuery = url.searchParams.has('group_invite');
+  if (!hadPath && !hadQuery) return;
+  url.searchParams.delete('group_invite');
+  window.history.replaceState({}, '', `${hadPath ? '/' : url.pathname}${url.search}${url.hash}`);
+}
+
 const PENDING_INVITE_KEY = 'eduflow_pending_group_invite';
 /** Gợi ý giao diện: mở bảng giá ở chế độ Nhóm (chỉ là tùy chọn hiển thị, không liên quan quyền lợi). */
 export const PRICING_SCOPE_HINT_KEY = 'eduflow_pricing_scope_hint';
 
-/** Lưu tạm token (sessionStorage) để xử lý sau khi đăng nhập. Không dùng để xác định quyền. */
-export function savePendingInviteToken(token: string): void {
+const PENDING_INVITE_TTL_MS = 7 * 24 * 3600 * 1000;
+
+/**
+ * Lưu tạm token trên thiết bị (localStorage, tối đa 7 ngày) để giữ lời mời qua bước đăng ký và xác minh
+ * email (liên kết xác minh mở ở tab mới). Không dùng để xác định quyền: máy chủ kiểm tra lại mọi thứ.
+ */
+export function savePendingInviteToken(token: string, now = Date.now()): void {
   try {
-    if (isValidInviteToken(token)) sessionStorage.setItem(PENDING_INVITE_KEY, token);
+    if (isValidInviteToken(token)) localStorage.setItem(PENDING_INVITE_KEY, JSON.stringify({ t: token, at: now }));
   } catch {
     /* ignore */
   }
 }
-export function readPendingInviteToken(): string | null {
+export function readPendingInviteToken(now = Date.now()): string | null {
   try {
-    const v = sessionStorage.getItem(PENDING_INVITE_KEY);
-    return isValidInviteToken(v) ? v : null;
+    const raw = localStorage.getItem(PENDING_INVITE_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as { t?: unknown; at?: unknown };
+    if (!isValidInviteToken(typeof v.t === 'string' ? v.t : null) || typeof v.at !== 'number' || now - v.at > PENDING_INVITE_TTL_MS) {
+      localStorage.removeItem(PENDING_INVITE_KEY);
+      return null;
+    }
+    return v.t as string;
   } catch {
     return null;
   }
 }
 export function clearPendingInviteToken(): void {
   try {
+    localStorage.removeItem(PENDING_INVITE_KEY);
     sessionStorage.removeItem(PENDING_INVITE_KEY);
   } catch {
     /* ignore */
@@ -274,6 +346,7 @@ export function mapMyGroup(raw: unknown): MyGroupView | null {
     expiresAt: str(r.expires_at),
     seatLimit: num(r.seat_limit, 3),
     seatsUsed: num(r.seats_used),
+    seatsReserved: num(r.seats_reserved),
     ownerName: String(r.owner_name || 'Chủ nhóm'),
     members: (Array.isArray(r.members) ? r.members : []).map((m) => {
       const x = m as Record<string, unknown>;
@@ -290,8 +363,29 @@ export function mapMyGroup(raw: unknown): MyGroupView | null {
     }),
     invitations: (Array.isArray(r.invitations) ? r.invitations : []).map((i) => {
       const x = i as Record<string, unknown>;
-      return { id: String(x.id), invitedEmail: str(x.invited_email), expiresAt: String(x.expires_at || ''), createdAt: String(x.created_at || '') };
+      return {
+        id: String(x.id),
+        invitedEmail: str(x.invited_email),
+        status: x.status === 'requested' ? 'requested' : 'pending',
+        expiresAt: String(x.expires_at || ''),
+        createdAt: String(x.created_at || ''),
+        requesterName: str(x.requester_name),
+        requestedAt: str(x.requested_at),
+        reissueCount: num(x.reissue_count),
+      } as GroupInvitationView;
     }),
+    history: (Array.isArray(r.history) ? r.history : []).map((h) => {
+      const x = h as Record<string, unknown>;
+      return { eventType: String(x.event_type || ''), createdAt: String(x.created_at || ''), targetName: str(x.target_name) };
+    }),
+    policy: (() => {
+      const p = (r.policy && typeof r.policy === 'object' ? r.policy : {}) as Record<string, unknown>;
+      return {
+        inviteTtlHours: num(p.invite_ttl_hours, 168),
+        openLinkRequiresApproval: p.open_link_requires_approval !== false,
+        maxRemovalsPer30Days: num(p.max_member_removals_per_30_days, 3),
+      };
+    })(),
     quota: {
       groupDailyLimit: num(q.group_daily_limit),
       groupDailyUsed: num(q.group_daily_used),
@@ -316,10 +410,56 @@ export const createGroupInvitation = (email: string | null, c?: SupabaseClient |
     { p_email: email && email.trim() ? email.trim().toLowerCase() : null },
     (raw) => {
       const r = (raw || {}) as Record<string, unknown>;
-      return { token: String(r.token || ''), expiresAt: String(r.expires_at || ''), invitationId: String(r.invitation_id || '') };
+      return { token: String(r.token || ''), expiresAt: String(r.expires_at || ''), invitationId: String(r.invitation_id || ''), invitedEmail: str(r.invited_email) };
     },
     c
   );
+
+const mapIssued = (raw: unknown) => {
+  const r = (raw || {}) as Record<string, unknown>;
+  return { token: String(r.token || ''), expiresAt: String(r.expires_at || ''), invitationId: String(r.invitation_id || ''), invitedEmail: str(r.invited_email) };
+};
+
+/** Tạo lại liên kết cho lời mời đang chờ (liên kết cũ mất hiệu lực ngay). */
+export const reissueGroupInvitation = (invitationId: string, c?: SupabaseClient | null) =>
+  callRpc('reissue_group_invitation', { p_invitation_id: invitationId }, mapIssued, c);
+
+export const respondGroupJoinRequest = (invitationId: string, approve: boolean, c?: SupabaseClient | null) =>
+  callRpc('respond_group_join_request', { p_invitation_id: invitationId, p_approve: approve }, () => true, c);
+
+export function mapIncomingInvitations(raw: unknown): IncomingGroupInvitation[] {
+  return (Array.isArray(raw) ? raw : []).map((i) => {
+    const x = i as Record<string, unknown>;
+    return {
+      id: String(x.id),
+      groupName: String(x.group_name || 'Nhóm EduFlow'),
+      ownerName: String(x.owner_name || 'Chủ nhóm'),
+      planCode: x.plan_code === 'plus' ? 'plus' : 'basic',
+      planName: String(x.plan_name || ''),
+      expiresAt: str(x.expires_at),
+      inviteExpiresAt: String(x.invite_expires_at || ''),
+    } as IncomingGroupInvitation;
+  });
+}
+
+export const getMyGroupInvitations = (c?: SupabaseClient | null) =>
+  callRpc('get_my_group_invitations', undefined, mapIncomingInvitations, c);
+
+const mapAccept = (raw: unknown): AcceptInvitationResult => {
+  const r = (raw || {}) as Record<string, unknown>;
+  return { status: r.status === 'requested' ? 'requested' : 'joined', alreadyMember: Boolean(r.already_member) };
+};
+
+export const acceptGroupInvitationById = (invitationId: string, c?: SupabaseClient | null) =>
+  callRpc('accept_group_invitation_by_id', { p_invitation_id: invitationId }, mapAccept, c);
+
+export const declineGroupInvitationById = (invitationId: string, c?: SupabaseClient | null) =>
+  callRpc('decline_group_invitation_by_id', { p_invitation_id: invitationId }, () => true, c);
+
+/** Đồng bộ thông báo nhóm theo giờ máy chủ (sắp hết hạn, hết hạn, hạn mức, lời mời hết hạn). Không chặn giao diện. */
+export async function syncMyGroupNotifications(c?: SupabaseClient | null): Promise<void> {
+  await callRpc('sync_my_group_notifications', undefined, () => true, c);
+}
 
 export const revokeGroupInvitation = (invitationId: string, c?: SupabaseClient | null) =>
   callRpc('revoke_group_invitation', { p_invitation_id: invitationId }, () => true, c);
@@ -341,13 +481,17 @@ export const previewGroupInvitation = (token: string, c?: SupabaseClient | null)
         seatsUsed: num(r.seats_used),
         seatLimit: num(r.seat_limit, 3),
         hasPersonalPaidPlan: Boolean(r.has_personal_paid_plan),
+        requiresApproval: Boolean(r.requires_approval),
+        emailRestricted: Boolean(r.email_restricted),
+        leavesInactiveGroup: Boolean(r.leaves_inactive_group),
+        inviteExpiresAt: str(r.invite_expires_at),
       };
     },
     c
   );
 
 export const acceptGroupInvitation = (token: string, c?: SupabaseClient | null) =>
-  callRpc('accept_group_invitation', { p_token: token }, () => true, c);
+  callRpc('accept_group_invitation', { p_token: token }, mapAccept, c);
 
 export const declineGroupInvitation = (token: string, c?: SupabaseClient | null) =>
   callRpc('decline_group_invitation', { p_token: token }, () => true, c);
@@ -356,6 +500,32 @@ export const removeGroupMember = (userId: string, c?: SupabaseClient | null) =>
   callRpc('remove_group_member', { p_member_user_id: userId }, () => true, c);
 
 export const leaveMyGroup = (c?: SupabaseClient | null) => callRpc('leave_my_group', undefined, () => true, c);
+
+/** Nhãn lịch sử thành viên cho chủ nhóm. */
+export const GROUP_HISTORY_LABELS: Record<string, string> = {
+  group_created: 'Tạo nhóm',
+  group_renewed: 'Gia hạn gói',
+  group_upgraded: 'Nâng cấp gói',
+  member_joined: 'tham gia nhóm',
+  member_left: 'rời nhóm',
+  member_removed: 'bị xóa khỏi nhóm',
+  invitation_created: 'Tạo lời mời',
+  invitation_revoked: 'Hủy lời mời',
+  invitation_declined: 'từ chối lời mời',
+  invitation_expired: 'Lời mời hết hạn',
+  join_requested: 'xin tham gia',
+  join_rejected: 'không được duyệt',
+};
+
+export function describeHistoryItem(item: GroupHistoryItem): string {
+  const label = GROUP_HISTORY_LABELS[item.eventType] || item.eventType;
+  return item.targetName && /^[a-zà-ỹ]/.test(label) ? `${item.targetName} ${label}` : label;
+}
+
+/** Số chỗ còn có thể mời = chỗ tối đa − thành viên − lời mời/yêu cầu đang giữ chỗ. */
+export function invitableSeats(seatLimit: number, seatsUsed: number, reserved: number): number {
+  return Math.max(0, seatLimit - seatsUsed - reserved);
+}
 
 export function usagePercent(used: number, limit: number): number {
   if (!limit || limit <= 0) return used > 0 ? 100 : 0;

@@ -35,6 +35,7 @@ import {
   readInviteTokenFromUrl,
   readPendingInviteToken,
   savePendingInviteToken,
+  stripInviteFromAddressBar,
 } from './services/groupSubscriptionService';
 import {
   captureReferralFromUrl,
@@ -162,6 +163,7 @@ function MainLayout() {
   const [isFullscreenPresenter, setIsFullscreenPresenter] = useState(false);
   const [isPwaInstallOpen, setIsPwaInstallOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [hasPendingInvite, setHasPendingInvite] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const { isVirtualKeyboardOpen } = useMobileViewport();
@@ -236,7 +238,11 @@ function MainLayout() {
   // Token chỉ dùng để gọi RPC xác minh phía máy chủ, không quyết định quyền lợi.
   useEffect(() => {
     const urlInvite = readInviteTokenFromUrl();
-    if (urlInvite) savePendingInviteToken(urlInvite);
+    if (urlInvite) {
+      savePendingInviteToken(urlInvite);
+      stripInviteFromAddressBar();
+    }
+    setHasPendingInvite(Boolean(urlInvite || readPendingInviteToken()));
     if (!user) return;
     if (urlInvite || readPendingInviteToken()) {
       setCurrentTab('my_group');
@@ -470,6 +476,17 @@ function MainLayout() {
     return (
       <>
         <PwaStatusBanners />
+        {hasPendingInvite && (
+          <div className="sticky top-0 z-40 border-b border-primary/20 bg-blue-50 px-3 py-2.5" role="status">
+            <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs sm:text-sm font-semibold text-slate-800">Bạn được mời tham gia một nhóm EduFlow. Đăng nhập hoặc tạo tài khoản để xem lời mời.</p>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => { setAuthMode('login'); setIsAuthOpen(true); }} className="h-9 px-3 rounded-lg bg-primary text-white text-xs font-bold cursor-pointer">Đăng nhập</button>
+                <button type="button" onClick={() => { setAuthMode('register'); setIsAuthOpen(true); }} className="h-9 px-3 rounded-lg border border-primary/40 bg-white text-primary text-xs font-bold cursor-pointer">Tạo tài khoản</button>
+              </div>
+            </div>
+          </div>
+        )}
         <PublicLandingView 
           onOpenLogin={() => {
             setAuthMode('login');

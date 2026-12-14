@@ -2,14 +2,13 @@ import React, { useState } from 'react';
 import { 
   Menu, 
   Search, 
-  Bell, 
   LogIn, 
-  Sparkles, 
   ExternalLink,
   X,
   LogOut
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { NotificationBell } from './NotificationBell';
 import type { NavTab } from '../../types';
 
 import { getEducationLevelShortLabel } from '../../utils/educationLevelHelper';
@@ -32,7 +31,6 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   const { user, profile, signOut } = useAuth();
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isSearchFocused, setIsSearchFocused] = useState<boolean>(false);
-  const [showNotifications, setShowNotifications] = useState<boolean>(false);
 
   // Ánh xạ tên trang ngắn gọn theo chuẩn hệ thống
   const tabTitles: Record<NavTab, string> = {
@@ -156,39 +154,8 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
           )}
         </div>
 
-        {/* Chuông thông báo */}
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setShowNotifications(!showNotifications)}
-            className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-8 sm:w-8 p-1.5 rounded-lg border border-border text-textSecondary hover:text-textPrimary hover:bg-slate-50 transition relative active:scale-95 flex items-center justify-center"
-            title="Thông báo hệ thống"
-            aria-label="Thông báo hệ thống"
-          >
-            <Bell className="h-4 w-4" />
-            <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-primary" />
-          </button>
-
-          {showNotifications && (
-            <div className="absolute right-0 mt-1.5 w-[calc(100vw-24px)] max-w-xs sm:w-72 rounded-xl border border-border bg-surface p-3 shadow-lg z-50 animate-in fade-in space-y-2">
-              <div className="flex items-center justify-between border-b border-border pb-1.5">
-                <span className="text-xs font-bold text-textPrimary">Thông báo EduFlow</span>
-                <span className="text-[10px] text-primary font-semibold">Mới nhất</span>
-              </div>
-              <div className="space-y-1.5 text-xs">
-                <div className="p-2 rounded-lg bg-slate-50 border border-slate-100 space-y-0.5">
-                  <div className="font-semibold text-textPrimary text-[11px] flex items-center gap-1">
-                    <Sparkles className="h-3 w-3 text-primary" />
-                    <span>Nâng cấp Ngân hàng câu hỏi riêng</span>
-                  </div>
-                  <p className="text-[11px] text-textSecondary">
-                    Hỗ trợ import câu hỏi trực tiếp từ Word, Excel và PDF, đối soát chống trùng lặp.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
+        {/* Chuông thông báo (dữ liệu thật từ máy chủ) */}
+        <NotificationBell onSelectTab={onSelectTab} />
 
         {/* Khối Tài khoản giáo viên */}
         {user ? (

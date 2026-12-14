@@ -40,7 +40,8 @@ describe('EDUFLOW RESPONSIVE MASTER AUDIT & IMPLEMENTATION TEST SUITE', () => {
 
   it('4. src/components/layout/AppTopbar.tsx: Notification dropdown co giãn an toàn trên 320px và nút >= 44px', () => {
     const topbarPath = path.join(rootDir, 'src/components/layout/AppTopbar.tsx');
-    const topbarContent = fs.readFileSync(topbarPath, 'utf8');
+    // Chuông thông báo tách sang NotificationBell.tsx (dùng trong AppTopbar)
+    const topbarContent = fs.readFileSync(topbarPath, 'utf8') + fs.readFileSync(path.join(rootDir, 'src/components/layout/NotificationBell.tsx'), 'utf8');
 
     expect(topbarContent).toContain('min-h-[44px]');
     expect(topbarContent).toContain('w-[calc(100vw-24px)]');

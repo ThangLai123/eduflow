@@ -4,6 +4,8 @@ import type { NavTab } from '../../../types';
 import { useAuth } from '../../../context/AuthContext';
 import { useEntitlements } from '../../../hooks/useEntitlements';
 import { buildInAppAlerts, getDismissedAlertIds } from '../../../utils/inAppNotifications';
+import { countUnread, listMyNotifications, markNotificationsRead, notificationTarget, type AppNotification } from '../../../services/notificationService';
+import { syncMyGroupNotifications } from '../../../services/groupSubscriptionService';
 
 interface MobileHeaderProps {
   currentTab: NavTab;
@@ -57,6 +59,18 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
   } = useEntitlements();
   const [notifOpen, setNotifOpen] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
+  const [serverItems, setServerItems] = useState<AppNotification[]>([]);
+
+  // Thông báo thật từ máy chủ (lời mời nhóm, thành viên, hạn mức, dùng thử)
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    void syncMyGroupNotifications().finally(() => {
+      void listMyNotifications(15).then((rows) => { if (!cancelled) setServerItems(rows); });
+    });
+    return () => { cancelled = true; };
+  }, [user, notifOpen]);
+  const serverUnread = countUnread(serverItems);
 
   const activeAlerts = useMemo(() => {
     const dismissed = getDismissedAlertIds(user?.id);
@@ -163,7 +177,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
               aria-label="Thông báo"
             >
               <Bell className="h-[18px] w-[18px]" />
-              {activeAlerts.length > 0 && (
+              {(activeAlerts.length > 0 || serverUnread > 0) && (
                 <span className="absolute top-2.5 right-2.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-surface" />
               )}
             </button>
@@ -183,8 +197,33 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
                     Trang chủ
                   </button>
                 </div>
+                {serverItems.length > 0 && (
+                  <div className="space-y-1 max-h-60 overflow-y-auto">
+                    {serverItems.map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => {
+                          if (!n.isRead) {
+                            setServerItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, isRead: true } : x)));
+                            void markNotificationsRead([n.id]);
+                          }
+                          const tab = notificationTarget(n.type);
+                          if (tab) {
+                            setNotifOpen(false);
+                            onSelectTab(tab);
+                          }
+                        }}
+                        className={`w-full text-left rounded-lg border p-2 text-[11px] cursor-pointer ${n.isRead ? 'border-slate-200 bg-white' : 'border-blue-200 bg-blue-50/70'}`}
+                      >
+                        <div className="font-bold text-textPrimary">{n.title}</div>
+                        <div className="text-textSecondary leading-snug">{n.body}</div>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {activeAlerts.length === 0 ? (
-                  <p className="text-xs text-textSecondary leading-relaxed">
+                  serverItems.length > 0 ? null : <p className="text-xs text-textSecondary leading-relaxed">
                     Không có thông báo mới. Hệ thống đang hoạt động ổn định.
                   </p>
                 ) : (
