@@ -5,7 +5,7 @@ import { buildDb } from './harness.mjs';
 
 const MIG_DIR = process.argv[2];
 const M17 = process.argv[3];
-const db = await buildDb(MIG_DIR, [M17]);
+const db = await buildDb(MIG_DIR, process.argv.slice(3));
 
 let pass = 0;
 let fail = 0;
