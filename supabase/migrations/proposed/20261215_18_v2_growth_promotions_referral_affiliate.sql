@@ -2600,6 +2600,39 @@ $$;
 REVOKE ALL ON FUNCTION public.admin_get_growth_analytics(timestamptz, timestamptz) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_get_growth_analytics(timestamptz, timestamptz) TO authenticated;
 
+
+CREATE OR REPLACE FUNCTION public.admin_update_trial_limits(p_rate_limit_per_minute integer, p_max_concurrent integer, p_feature_caps jsonb, p_reason text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_before public.trial_program_config%ROWTYPE;
+  v_after public.trial_program_config%ROWTYPE;
+  v_key text;
+BEGIN
+  IF NOT public.is_admin() THEN RAISE EXCEPTION 'ADMIN_REQUIRED' USING ERRCODE = '42501'; END IF;
+  IF p_reason IS NULL OR char_length(btrim(p_reason)) < 5 THEN RAISE EXCEPTION 'INVALID_REASON' USING ERRCODE = '22023'; END IF;
+  IF p_feature_caps IS NULL OR jsonb_typeof(p_feature_caps) <> 'object' THEN RAISE EXCEPTION 'INVALID_FEATURE_CAPS' USING ERRCODE = '22023'; END IF;
+  FOR v_key IN SELECT jsonb_object_keys(p_feature_caps) LOOP
+    IF jsonb_typeof(p_feature_caps -> v_key) <> 'number' OR (p_feature_caps ->> v_key)::integer NOT BETWEEN 0 AND 100 THEN
+      RAISE EXCEPTION 'INVALID_FEATURE_CAPS: %', v_key USING ERRCODE = '22023';
+    END IF;
+  END LOOP;
+  SELECT * INTO v_before FROM public.trial_program_config WHERE id = 'default' FOR UPDATE;
+  UPDATE public.trial_program_config
+  SET rate_limit_per_minute = p_rate_limit_per_minute, max_concurrent = p_max_concurrent, feature_caps = p_feature_caps,
+      updated_by = auth.uid(), updated_at = timezone('utc'::text, now())
+  WHERE id = 'default' RETURNING * INTO v_after;
+  PERFORM public.fn_v2_log_admin_activity('trial_anti_abuse', 'update_trial_limits', 'trial_program_config', 'default',
+    'Cập nhật giới hạn trial (rate, đồng thời, theo công cụ)', to_jsonb(v_before), to_jsonb(v_after), p_reason);
+  RETURN to_jsonb(v_after);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_update_trial_limits(integer, integer, jsonb, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_update_trial_limits(integer, integer, jsonb, text) TO authenticated;
+
 COMMIT;
 
 -- ==============================================================================
