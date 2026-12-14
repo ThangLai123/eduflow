@@ -124,9 +124,9 @@ Chiến dịch theo mùa: tạo trong mục **Ưu đãi** (thời gian bắt đ�
 | payOS thật, webhook thật, RLS trên Production | **NOT RUN** |
 | Dữ liệu thật trong Ưu đãi / Phần thưởng / Cộng tác viên | **BLOCKED** (Migration 17 + 18 chưa chạy) |
 
-## 13. BẢNG CHÍNH SÁCH CẦN CHỦ DỰ ÁN DUYỆT
+## 13. BẢNG CHÍNH SÁCH – ĐÃ DUYỆT 14/12/2026
 
-Các giá trị dưới đây là **đề xuất**, đã đặt làm mặc định nhưng **chương trình vẫn TẮT**. Admin chỉnh được tại **Tăng trưởng → Chương trình** mà không cần sửa code.
+**Chủ dự án đã duyệt toàn bộ bảng như đề xuất (14/12/2026).** Các giá trị này đã là mặc định trong Migration 18, không cần sửa code hay SQL. Chương trình **vẫn TẮT** cho tới khi chạy Migration 17 + 18 và bật trong Admin. Admin chỉnh được tại **Tăng trưởng → Chương trình** mà không cần sửa code.
 
 | Nhóm | Thông số | Đề xuất | Ghi chú |
 |---|---|---|---|
@@ -134,7 +134,7 @@ Các giá trị dưới đây là **đề xuất**, đã đặt làm mặc đị
 | | Trần toàn hệ thống | 400 lượt AI/ngày, ngân sách 200.000đ/ngày | Giữ cấu hình Migration 15 |
 | | Lượt / phút | 3 | Mới |
 | | Tác vụ đồng thời | 1 | Mới |
-| | Hạn mức theo công cụ | Chưa đặt (`{}`) | Cần chủ dự án quyết định nếu muốn giới hạn riêng |
+| | Hạn mức theo công cụ | Không đặt giới hạn riêng (`{}`) | Đã duyệt; chỉ áp dụng lượt/phút, đồng thời và trần hệ thống |
 | Giới thiệu | Thưởng người giới thiệu | 7 ngày | Theo yêu cầu |
 | | Giảm cho người được giới thiệu | 10% đơn đầu | Theo yêu cầu, không cộng dồn |
 | | Hạn nhập mã sau đăng ký | 30 ngày | Đề xuất |
@@ -151,7 +151,7 @@ Các giá trị dưới đây là **đề xuất**, đã đặt làm mặc đị
 | | Chi trả | Thủ công, Admin ghi nhận | Hệ thống không tự chuyển tiền |
 | Mã ưu đãi | RENEW10 – cửa sổ gia hạn | 7 ngày cuối | Đề xuất |
 | | COMEBACK15 – thời gian hết hạn tối thiểu | 30 ngày | Đề xuất |
-| | Số lượt / ngân sách / thời gian từng mã | Chưa đặt | Cần chủ dự án quyết định trước khi chuyển `active` |
+| | Số lượt / ngân sách / thời gian từng mã | Chưa đặt (để trống = không giới hạn) | Nên đặt khi chuyển từng mã sang `active` trong Admin |
 
 ---
 
