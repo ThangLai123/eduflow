@@ -1,6 +1,6 @@
 # EduFlow V2 – Gói nhóm: việc chủ dự án cần thực hiện
 
-Thứ tự bắt buộc. Không bước nào đã được thực hiện trên Production (kiểm tra chỉ đọc 15/12/2026: chưa có Migration 17, 18).
+**Cập nhật 15/12/2026:** Migration 17, 18, 19 ĐÃ chạy trên Production qua SQL Editor; mọi kiểm tra trước/sau đều đạt (bản gộp 1 dòng `phase17_03`, `phase18_00/03`, `phase19_00/03`). Còn lại: Công việc 5 (deploy Edge Functions), Công việc 7–9.
 
 > Sau Migration 17: chạy Migration 18 (`docs/EDUFLOW_V2_PROMOTION_REFERRAL_AFFILIATE_REPORT.md`), rồi Migration 19 – thành viên & lời mời nhóm (`docs/EDUFLOW_GROUP_MEMBERSHIP_INVITATION_REPORT.md`, mục 13). Website sau khi push cần cả 3 migration để mục Nhóm của tôi hoạt động đầy đủ.
 
