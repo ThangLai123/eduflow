@@ -21,9 +21,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useEntitlements } from '../hooks/useEntitlements';
-import type { NavTab, ClassItem, PracticeExamItem, GeneratedExam } from '../types';
-import { getStoredClasses, fetchTeacherClasses } from '../services/classStorageService';
-import { getPracticeExams } from '../services/examPracticeService';
+import type { NavTab, ClassItem, GeneratedExam } from '../types';
+import { fetchTeacherClasses } from '../services/classStorageService';
+import { getPracticeExams, fetchPublishedExamsFromSupabase } from '../services/examPracticeService';
 import { getSavedExamsFromStorage } from '../services/examStorageService';
 import { listMyFeedback } from '../services/teacherFeedbackService';
 import { getEducationLevelLabel } from '../utils/educationLevelHelper';
@@ -90,7 +90,8 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
 
   // Dữ liệu thống kê thực tế từ kho lưu trữ
   const [classesList, setClassesList] = useState<ClassItem[]>([]);
-  const [practiceExamsList, setPracticeExamsList] = useState<PracticeExamItem[]>([]);
+  // Số đề: đề phát hành trên Supabase + đề giáo viên đã lưu. null = chưa tải được.
+  const [practiceExamCount, setPracticeExamCount] = useState<number | null>(null);
   const [savedExamsList, setSavedExamsList] = useState<GeneratedExam[]>([]);
   const [repliedFeedbackMeta, setRepliedFeedbackMeta] = useState<{ count: number; latestAt: string | null }>({
     count: 0,
@@ -123,36 +124,35 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
 
   useEffect(() => {
     try {
-      const cls = getStoredClasses(profile?.education_level);
-      setClassesList(cls);
-      const prExams = getPracticeExams(profile?.education_level);
-      setPracticeExamsList(prExams);
+      const ownExams = getPracticeExams(profile?.education_level);
+      const teacherSubject = profile?.education_level === 'primary' ? undefined : (profile?.subject ?? '');
+      setPracticeExamCount(null);
+      fetchPublishedExamsFromSupabase(profile?.education_level, teacherSubject)
+        .then((r) => setPracticeExamCount(r.error ? null : r.exams.length + ownExams.length))
+        .catch(() => setPracticeExamCount(null));
 
       if (user) {
-        fetchTeacherClasses(user, profile?.education_level).then((fetched) => {
-          if (fetched && fetched.length > 0) {
-            setClassesList(fetched);
-          }
-        }).catch(() => {});
+        // Chỉ lớp thật của tài khoản; lỗi tải thì để trống (thẻ chi tiết ở mục Lớp học có nút Thử lại).
+        fetchTeacherClasses(user, profile?.education_level)
+          .then((fetched) => setClassesList(fetched))
+          .catch(() => setClassesList([]));
 
-        if (user.id !== 'demo-teacher-001') {
-          listMyFeedback()
-            .then((fbList) => {
-              const replied = fbList.filter((f) => Boolean(f.admin_reply));
-              setRepliedFeedbackMeta({
-                count: replied.length,
-                latestAt: replied[0]?.admin_replied_at || replied[0]?.updated_at || null,
-              });
-            })
-            .catch(() => {});
-        }
+        listMyFeedback()
+          .then((fbList) => {
+            const replied = fbList.filter((f) => Boolean(f.admin_reply));
+            setRepliedFeedbackMeta({
+              count: replied.length,
+              latestAt: replied[0]?.admin_replied_at || replied[0]?.updated_at || null,
+            });
+          })
+          .catch(() => {});
       }
 
       getSavedExamsFromStorage(user).then((saved) => {
         setSavedExamsList(saved);
       }).catch(() => {});
     } catch (_err) {}
-  }, [user, profile?.education_level]);
+  }, [user, profile?.education_level, profile?.subject]);
 
   const activeAlerts = useMemo(() => {
     const raw = buildInAppAlerts({
@@ -557,7 +557,7 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
             </span>
             <div className="flex items-baseline gap-1.5">
               <span className="text-lg sm:text-xl font-extrabold text-textPrimary">
-                {practiceExamsList.length}
+                {practiceExamCount ?? '—'}
               </span>
               <span className="text-xs text-textSecondary font-medium">
                 đề thi

@@ -25,6 +25,7 @@ import {
   type WeeklyLessonPlanGenerateInput,
   type WeeklyLessonPlanMetadata,
 } from '../types/weeklyLessonPlan';
+import { getCurrentSchoolYear } from '../utils/schoolYear';
 
 // ==============================================================================
 // EDUFLOW V2 – PHASE 03B – SERVICE KẾ HOẠCH TUẦN & KHO GIÁO ÁN HỢP NHẤT
@@ -80,7 +81,7 @@ export function mapDbRowToWeeklyLessonPlanMaterial(
       grade: String(rawMeta.grade || '6'),
       subject: String(rawMeta.subject || ''),
       textbookSeries: String(rawMeta.textbook || ''),
-      academicYear: String(rawMeta.academic_year || '2025-2026'),
+      academicYear: String(rawMeta.academic_year || getCurrentSchoolYear()),
       semester:
         rawMeta.semester === '2' || rawMeta.semester === 'full_year' ? rawMeta.semester : '1',
       weekNumber: Number(rawMeta.week_number || 1),
@@ -97,7 +98,7 @@ export function mapDbRowToWeeklyLessonPlanMaterial(
     educationLevel: eduLevel,
     grade: String(rawMeta.grade || '6'),
     subject: String(rawMeta.subject || ''),
-    academicYear: String(rawMeta.academic_year || '2025-2026'),
+    academicYear: String(rawMeta.academic_year || getCurrentSchoolYear()),
     semester:
       rawMeta.semester === '2' || rawMeta.semester === 'full_year' ? rawMeta.semester : '1',
     weekNumber: Number(rawMeta.week_number || 1),

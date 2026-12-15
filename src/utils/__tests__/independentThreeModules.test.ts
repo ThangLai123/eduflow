@@ -42,22 +42,18 @@ describe('EDUFLOW – KIỂM THỬ 3 PHÂN HỆ CHỨC NĂNG ĐỘC LẬP & LIÊ
   // 1. PHÂN HỆ QUẢN LÝ LỚP HỌC (ĐỘC LẬP)
   // =========================================================================
   describe('Phân hệ 1: Quản lý Lớp học & Sổ điểm', () => {
-    it('Khởi tạo danh sách lớp mặc định đầy đủ khối 6, 9, 12 khi bộ nhớ trống', () => {
-      const classes = getStoredClasses();
-      expect(classes.length).toBeGreaterThanOrEqual(3);
+    it('Bộ nhớ trống: không tự tạo lớp mẫu', () => {
+      expect(getStoredClasses()).toEqual([]);
+    });
 
-      const class6A1 = classes.find(c => c.name.includes('6A1'));
-      expect(class6A1).toBeDefined();
-      expect(class6A1?.grade).toBe('6');
-      expect(class6A1?.students.length).toBeGreaterThan(0);
-
-      const class9A = classes.find(c => c.name.includes('9A'));
-      expect(class9A).toBeDefined();
-      expect(class9A?.grade).toBe('9');
-
-      const class12A1 = classes.find(c => c.name.includes('12A1'));
-      expect(class12A1).toBeDefined();
-      expect(class12A1?.grade).toBe('12');
+    it('Bỏ lớp demo cũ (6A1/9A/12A1 "(Demo)") còn sót trong bộ nhớ, giữ lớp của giáo viên', () => {
+      localStorage.setItem('eduflow_classes_data', JSON.stringify([
+        { id: 'class-6a1', name: 'Lớp 6A1 (Demo)', grade: '6', students: [], linkedExams: [] },
+        { id: 'class-9a', name: 'Lớp 9A của tôi', grade: '9', students: [], linkedExams: [] },
+        { id: 'abc', name: 'Lớp 7B', grade: '7', students: [], linkedExams: [] }
+      ]));
+      const list = getStoredClasses();
+      expect(list.map(c => c.id)).toEqual(['class-9a', 'abc']);
     });
 
     it('Tạo lớp học mới và lưu trữ bền vững', () => {
@@ -153,36 +149,8 @@ describe('EDUFLOW – KIỂM THỬ 3 PHÂN HỆ CHỨC NĂNG ĐỘC LẬP & LIÊ
   // 2. PHÂN HỆ LUYỆN ĐỀ / TẢI ĐỀ CÓ SẴN (ĐỘC LẬP)
   // =========================================================================
   describe('Phân hệ 2: Luyện đề / Tải đề có sẵn', () => {
-    it('Không bắt buộc tạo lớp trước khi tra cứu hoặc tải đề', () => {
-      // Khi không có lớp nào được tạo, kho đề vẫn truy xuất đầy đủ
-      const exams = getPracticeExams();
-      expect(exams.length).toBeGreaterThanOrEqual(4);
-    });
-
-    it('Cung cấp đề thi Tuyển sinh vào Lớp 10 chuyên biệt cho học sinh Lớp 9', () => {
-      const exams = getPracticeExams();
-      const grade9Exams = exams.filter(e => e.grade === '9' && e.examType === 'tuyensinh10');
-      expect(grade9Exams.length).toBeGreaterThanOrEqual(1);
-
-      const math9Exam = grade9Exams.find(e => e.subject === 'Toán học');
-      expect(math9Exam).toBeDefined();
-      expect(math9Exam?.title).toContain('Tuyển sinh vào Lớp 10');
-      expect(math9Exam?.hasAnswerKey).toBe(true);
-      expect(math9Exam?.hasRubric).toBe(true);
-      expect(math9Exam?.durationMinutes).toBe(120);
-    });
-
-    it('Cung cấp đề thi Tốt nghiệp THPT chuẩn cấu trúc mới Bộ GD&ĐT cho Lớp 12', () => {
-      const exams = getPracticeExams();
-      const grade12Exams = exams.filter(e => e.grade === '12' && e.examType === 'totnghiepthpt');
-      expect(grade12Exams.length).toBeGreaterThanOrEqual(1);
-
-      const math12Exam = grade12Exams.find(e => e.subject === 'Toán học');
-      expect(math12Exam).toBeDefined();
-      expect(math12Exam?.title).toContain('Tốt nghiệp THPT');
-      expect(math12Exam?.hasAnswerKey).toBe(true);
-      // Hỗ trợ dạng Đúng/Sai hoặc MCQ theo cấu trúc mới
-      expect(math12Exam?.questions?.some(q => q.type === 'true_false' || q.type === 'mcq')).toBe(true);
+    it('Kho đề không có đề mẫu viết cứng khi giáo viên chưa lưu đề', () => {
+      expect(getPracticeExams()).toEqual([]);
     });
 
     it('Giáo viên tải lên đề thi PDF/DOCX của riêng mình kèm đáp án và barem chấm', () => {
@@ -267,9 +235,6 @@ describe('EDUFLOW – KIỂM THỬ 3 PHÂN HỆ CHỨC NĂNG ĐỘC LẬP & LIÊ
 
     it('Không buộc giáo viên phải liên kết lớp nếu chỉ muốn tạo đề hoặc luyện đề', () => {
       // Giáo viên có thể truy cập Luyện đề / Tải đề độc lập
-      const practiceList = getPracticeExams();
-      expect(practiceList.length).toBeGreaterThan(0);
-
       // Không có ngoại lệ xảy ra khi không có lớp nào được chọn
       expect(() => getPracticeExams()).not.toThrow();
     });
@@ -279,9 +244,11 @@ describe('EDUFLOW – KIỂM THỬ 3 PHÂN HỆ CHỨC NĂNG ĐỘC LẬP & LIÊ
   // 4. KIỂM THỬ XỬ LÝ LỚP HỌC KHI CHƯA ĐĂNG NHẬP (OFFLINE FALLBACK AN TOÀN)
   // =========================================================================
   describe('Xử lý Lớp học với Fallback an toàn (Offline / Chưa đăng nhập)', () => {
-    it('fetchTeacherClasses trả về danh sách lớp và đánh dấu isOffline=true khi user=null', async () => {
+    it('fetchTeacherClasses: chưa đăng nhập & bộ nhớ trống → [] (không có lớp mẫu); có lớp cục bộ → isOffline=true', async () => {
+      expect(await fetchTeacherClasses(null)).toEqual([]);
+      saveClass({ name: 'Lớp 8A Offline', grade: '8' });
       const classes = await fetchTeacherClasses(null);
-      expect(classes.length).toBeGreaterThanOrEqual(1);
+      expect(classes.length).toBe(1);
       expect(classes[0].isOffline).toBe(true);
     });
 
@@ -300,6 +267,8 @@ describe('EDUFLOW – KIỂM THỬ 3 PHÂN HỆ CHỨC NĂNG ĐỘC LẬP & LIÊ
     });
 
     it('updateStudentInTeacherClass cập nhật học sinh thành công ở chế độ Offline', async () => {
+      const created = saveClass({ name: 'Lớp 6A Offline', grade: '6' });
+      addStudentToClass(created.id, { id: 'HS-OFF-1', name: 'Học sinh A', gender: 'Nam', dob: '', status: 'Đang học' });
       const classes = await fetchTeacherClasses(null);
       const targetClass = classes[0];
       const targetStudent = targetClass.students[0];
@@ -321,6 +290,7 @@ describe('EDUFLOW – KIỂM THỬ 3 PHÂN HỆ CHỨC NĂNG ĐỘC LẬP & LIÊ
     });
 
     it('importStudentsToTeacherClass và deleteStudentFromTeacherClass hoạt động chính xác ở chế độ Offline', async () => {
+      saveClass({ name: 'Lớp 6B Offline', grade: '6' });
       const classes = await fetchTeacherClasses(null);
       const targetClass = classes[0];
       const initialCount = targetClass.students.length;

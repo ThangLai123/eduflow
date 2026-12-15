@@ -19,12 +19,12 @@ import {
 } from 'lucide-react';
 import type { GradingMethod, StudentGradeRow, MetaInfo, ClassItem } from '../types';
 import { exportGradesToExcel } from '../utils/excelExporter';
+import { createEmptyRow, createInitialGradingRows, parseScoreForSave } from '../utils/quickGradingRows';
 import { VoiceGradingPanel } from './VoiceGradingPanel';
 import { ImageGradingPanel } from './ImageGradingPanel';
 import { useAuth } from '../context/AuthContext';
 import { 
-  fetchTeacherClasses, 
-  getStoredClasses, 
+  fetchTeacherClasses,
   saveScoresForTeacherClass 
 } from '../services/classStorageService';
 
@@ -37,16 +37,6 @@ interface GradingViewProps {
   initialExamTitle?: string;
 }
 
-// Hàm khởi tạo một dòng trống sạch sẽ
-const createEmptyRow = (id?: string, stt?: number): StudentGradeRow => ({
-  id: id || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-  studentName: '',
-  scoreRaw: '',
-  scoreNumeric: null,
-  status: 'empty',
-  statusMessage: '',
-  stt
-});
 
 export const GradingView: React.FC<GradingViewProps> = ({
   rows: externalRows,
@@ -58,14 +48,8 @@ export const GradingView: React.FC<GradingViewProps> = ({
   // Phương thức nhập: Thủ công | Giọng nói | Hình ảnh OCR
   const [method, setMethod] = useState<GradingMethod>('manual');
 
-  // Trạng thái mặc định: 5 dòng trống sẵn sàng nhập trực tiếp (Cách 1)
-  const [internalRows, setInternalRows] = useState<StudentGradeRow[]>(() => [
-    createEmptyRow('row-1', 1),
-    createEmptyRow('row-2', 2),
-    createEmptyRow('row-3', 3),
-    createEmptyRow('row-4', 4),
-    createEmptyRow('row-5', 5),
-  ]);
+  // Mặc định: 1 dòng trống để nhập ngay (không có học sinh mẫu)
+  const [internalRows, setInternalRows] = useState<StudentGradeRow[]>(createInitialGradingRows);
 
   const [internalMeta, setInternalMeta] = useState<MetaInfo>({
     className: '',
@@ -92,6 +76,8 @@ export const GradingView: React.FC<GradingViewProps> = ({
   // Danh sách lớp học từ Supabase (Cách 2 - Tùy chọn)
   const { user, profile } = useAuth();
   const [classList, setClassList] = useState<ClassItem[]>([]);
+  const [classStatus, setClassStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [classReloadKey, setClassReloadKey] = useState(0);
   const [linkedClassId, setLinkedClassId] = useState<string>(initialClassId || '');
 
   // Tracking focus bàn phím
@@ -103,20 +89,25 @@ export const GradingView: React.FC<GradingViewProps> = ({
   const scoreInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const pendingFocusRef = useRef<{ index: number; field: 'name' | 'score' } | null>(null);
 
-  // Tải danh sách lớp thuộc tài khoản giáo viên và cấp học (primary / lower_secondary / upper_secondary)
+  // Tải danh sách lớp thuộc tài khoản giáo viên (RLS theo teacher_id). Lỗi -> báo lỗi + Thử lại, không dùng dữ liệu mẫu.
   useEffect(() => {
     let isMounted = true;
+    setClassStatus('loading');
     fetchTeacherClasses(user, profile?.education_level)
       .then((cls) => {
-        if (isMounted) setClassList(cls);
+        if (!isMounted) return;
+        setClassList(cls);
+        setClassStatus('ready');
       })
       .catch(() => {
-        if (isMounted) setClassList(getStoredClasses(profile?.education_level));
+        if (!isMounted) return;
+        setClassList([]);
+        setClassStatus('error');
       });
     return () => {
       isMounted = false;
     };
-  }, [user, profile?.education_level]);
+  }, [user, profile?.education_level, classReloadKey]);
 
   // Nạp lớp ban đầu nếu có initialClassId
   useEffect(() => {
@@ -158,18 +149,10 @@ export const GradingView: React.FC<GradingViewProps> = ({
     if (!classId) {
       // Cách 1: Nhập trực tiếp, không liên kết lớp
       setMeta((prev) => ({ ...prev, className: '' }));
-      setRows([
-        createEmptyRow('row-1', 1),
-        createEmptyRow('row-2', 2),
-        createEmptyRow('row-3', 3),
-        createEmptyRow('row-4', 4),
-        createEmptyRow('row-5', 5),
-      ]);
+      setRows(createInitialGradingRows());
       setHasUnsavedChanges(false);
-      setAlertMessage({
-        type: 'info',
-        text: 'Đang ở chế độ Nhập trực tiếp: Thầy/Cô tự nhập Họ tên và Điểm, sau đó xuất Excel ngay!'
-      });
+      setAlertMessage(null);
+      pendingFocusRef.current = { index: 0, field: 'name' };
       return;
     }
 
@@ -200,13 +183,15 @@ export const GradingView: React.FC<GradingViewProps> = ({
       setHasUnsavedChanges(false);
       setAlertMessage({
         type: 'info',
-        text: `Đã lấy danh sách ${cls.students.length} học sinh từ ${cls.name}. Thầy/Cô chỉ cần nhập điểm và xuất Excel!`
+        text: `Đã lấy ${cls.students.length} học sinh từ ${cls.name}.`
       });
       pendingFocusRef.current = { index: 0, field: 'score' };
     } else {
+      setRows(createInitialGradingRows());
+      setHasUnsavedChanges(false);
       setAlertMessage({
         type: 'info',
-        text: `Lớp ${cls.name} hiện chưa có học sinh trong cơ sở dữ liệu.`
+        text: `${cls.name} chưa có học sinh.`
       });
     }
   };
@@ -252,10 +237,6 @@ export const GradingView: React.FC<GradingViewProps> = ({
     pendingFocusRef.current = { index: startIdx, field: 'name' };
     setRows((prev) => [...prev, ...newRows]);
     setHasUnsavedChanges(true);
-    setAlertMessage({
-      type: 'info',
-      text: 'Đã thêm nhanh 5 dòng học sinh vào bảng.'
-    });
   };
 
   // Xóa từng dòng
@@ -270,19 +251,10 @@ export const GradingView: React.FC<GradingViewProps> = ({
 
   // Xóa toàn bộ và làm mới bảng với các dòng trống
   const handleConfirmClearAll = () => {
-    setRows([
-      createEmptyRow('row-1', 1),
-      createEmptyRow('row-2', 2),
-      createEmptyRow('row-3', 3),
-      createEmptyRow('row-4', 4),
-      createEmptyRow('row-5', 5),
-    ]);
+    setRows(createInitialGradingRows());
     setIsConfirmClearOpen(false);
     setHasUnsavedChanges(false);
-    setAlertMessage({
-      type: 'info',
-      text: 'Đã làm mới bảng nhập điểm.'
-    });
+    setAlertMessage(null);
     pendingFocusRef.current = { index: 0, field: 'name' };
   };
 
@@ -496,11 +468,8 @@ export const GradingView: React.FC<GradingViewProps> = ({
       (r) => r.studentName.trim().length > 0 || r.scoreRaw.trim().length > 0
     );
 
-    if (exportable.length === 0) {
-      setAlertMessage({
-        type: 'error',
-        text: 'Bảng điểm đang trống. Thầy/Cô vui lòng nhập tên hoặc điểm học sinh trước khi xuất Excel.'
-      });
+    if (exportable.length === 0 || !exportable.some((r) => r.studentName.trim())) {
+      setAlertMessage({ type: 'error', text: 'Chưa có học sinh để xuất Excel.' });
       return;
     }
 
@@ -509,7 +478,7 @@ export const GradingView: React.FC<GradingViewProps> = ({
       await exportGradesToExcel(rows, meta);
       setAlertMessage({
         type: 'success',
-        text: `Xuất file Excel thành công! Đã xuất ${exportable.length} học sinh ra file .xlsx.`
+        text: `Đã xuất ${exportable.length} dòng ra Excel.`
       });
     } catch (err: unknown) {
       const errMessage = err instanceof Error ? err.message : 'Có lỗi xảy ra khi tạo file Excel.';
@@ -528,25 +497,28 @@ export const GradingView: React.FC<GradingViewProps> = ({
    */
   const handleSaveToSupabase = async () => {
     if (!linkedClassId) {
-      alert('Vui lòng chọn một lớp học để lưu điểm số vào cơ sở dữ liệu!');
+      setAlertMessage({ type: 'error', text: 'Chọn lớp để lưu điểm.' });
       return;
     }
 
     const cls = classList.find((c) => c.id === linkedClassId);
     if (!cls) return;
 
-    // Lọc các học sinh có điểm số
-    const scorePayloads = rows
-      .filter((r) => r.studentName.trim() && r.scoreRaw.trim())
-      .map((r) => {
-        // Phân tích giá trị số để lưu vào Supabase
-        const parsedNum = Number(r.scoreRaw.trim().replace(',', '.'));
-        return {
-          studentId: r.studentId, // UUID class_students.id
-          studentName: r.studentName,
-          score: isNaN(parsedNum) ? 0 : parsedNum
-        };
+    // Chỉ lưu ô đã nhập điểm. Ô trống bỏ qua (không thành 0); điểm không hợp lệ thì dừng để giáo viên sửa.
+    const filled = rows.filter((r) => r.studentName.trim() && r.scoreRaw.trim());
+    const invalid = filled.filter((r) => parseScoreForSave(r.scoreRaw) === null);
+    if (invalid.length > 0) {
+      setAlertMessage({
+        type: 'error',
+        text: `Điểm không hợp lệ (0–10): ${invalid.slice(0, 3).map((r) => r.studentName.trim()).join(', ')}${invalid.length > 3 ? '…' : ''}`
       });
+      return;
+    }
+    const scorePayloads = filled.map((r) => ({
+      studentId: r.studentId, // UUID class_students.id
+      studentName: r.studentName,
+      score: parseScoreForSave(r.scoreRaw) as number
+    }));
 
     if (scorePayloads.length === 0) {
       setAlertMessage({
@@ -565,7 +537,7 @@ export const GradingView: React.FC<GradingViewProps> = ({
         scorePayloads,
         {
           title: examTitle,
-          subject: meta.subjectName || cls.subject || 'Toán học',
+          subject: meta.subjectName || cls.subject || '',
           examType: 'regular'
         },
         user
@@ -575,12 +547,12 @@ export const GradingView: React.FC<GradingViewProps> = ({
         setHasUnsavedChanges(false);
         setAlertMessage({
           type: 'success',
-          text: `Đã lưu thành công điểm của ${res.updatedCount} học sinh vào lớp ${cls.name} trên Supabase!`
+          text: `Đã lưu điểm ${res.updatedCount} học sinh vào ${cls.name}.`
         });
       } else {
         setAlertMessage({
           type: 'error',
-          text: res.error || 'Lỗi khi lưu điểm lên Supabase.'
+          text: res.error || 'Không lưu được điểm. Vui lòng thử lại.'
         });
       }
     } catch (err: unknown) {
@@ -641,7 +613,7 @@ export const GradingView: React.FC<GradingViewProps> = ({
     const total = updates.length + (newStudents?.length || 0);
     setAlertMessage({
       type: 'success',
-      text: `Đã đưa ${total} kết quả nhận diện giọng nói vào bảng điểm!`
+      text: `Đã đưa ${total} kết quả giọng nói vào bảng.`
     });
     setHasUnsavedChanges(true);
   };
@@ -693,10 +665,14 @@ export const GradingView: React.FC<GradingViewProps> = ({
     const total = updates.length + (newStudents?.length || 0);
     setAlertMessage({
       type: 'success',
-      text: `Đã đưa ${total} kết quả trích xuất từ hình ảnh vào bảng điểm!`
+      text: `Đã đưa ${total} kết quả từ ảnh vào bảng.`
     });
     setHasUnsavedChanges(true);
   };
+
+  const studentCount = rows.filter((r) => r.studentName.trim() !== '').length;
+  const scoredCount = rows.filter((r) => r.scoreRaw.trim() !== '').length;
+  const canExport = studentCount > 0;
 
   return (
     <div className="mx-auto max-w-5xl px-3 sm:px-6 py-4 space-y-4">
@@ -787,19 +763,37 @@ export const GradingView: React.FC<GradingViewProps> = ({
               onChange={(e) => handleSelectClass(e.target.value)}
               className="w-full h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-medium focus:outline-none focus:border-primary text-slate-800"
             >
-              <option value="">-- Nhập trực tiếp --</option>
+              <option value="">Nhập trực tiếp</option>
               {classList.map((cls) => (
                 <option key={cls.id} value={cls.id}>
-                  {cls.name} ({cls.studentCount} học sinh • Môn {cls.subject})
+                  {cls.name} ({cls.studentCount} học sinh{cls.subject ? ` • ${cls.subject}` : ''})
                 </option>
               ))}
             </select>
+            {classStatus === 'loading' && (
+              <p className="text-[11px] text-slate-500">Đang tải lớp...</p>
+            )}
+            {classStatus === 'error' && (
+              <p className="flex items-center gap-2 text-[11px] text-rose-700" role="alert">
+                <span>Không tải được danh sách lớp.</span>
+                <button
+                  type="button"
+                  onClick={() => setClassReloadKey((k) => k + 1)}
+                  className="font-bold underline cursor-pointer"
+                >
+                  Thử lại
+                </button>
+              </p>
+            )}
+            {classStatus === 'ready' && classList.length === 0 && (
+              <p className="text-[11px] text-slate-500">Chưa có lớp học.</p>
+            )}
           </div>
 
           {/* Môn học (Tùy chọn, để ghi tiêu đề file Excel) */}
           <div className="space-y-1">
             <label className="text-[11px] font-bold text-slate-700 block">
-              Tên môn học (Tùy chọn):
+              Tên môn học (tùy chọn):
             </label>
             <input
               type="text"
@@ -903,9 +897,13 @@ export const GradingView: React.FC<GradingViewProps> = ({
             ))}
         </div>
 
+        {rows.length === 0 && (
+          <p className="px-3 py-6 text-center text-xs text-slate-500">Chưa có học sinh.</p>
+        )}
+
         <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
-          <span>Tổng số học sinh: <strong className="text-slate-800">{rows.length}</strong></span>
-          <span>Đã nhập điểm: <strong className="text-primary">{rows.filter((r) => r.scoreRaw.trim() !== '').length}</strong></span>
+          <span>Tổng số học sinh: <strong className="text-slate-800">{studentCount}</strong></span>
+          <span>Đã nhập điểm: <strong className="text-primary">{scoredCount}</strong></span>
         </div>
       </div>
 
@@ -1002,9 +1000,14 @@ export const GradingView: React.FC<GradingViewProps> = ({
           </table>
         </div>
 
+        {rows.length === 0 && (
+          <p className="px-3 py-6 text-center text-xs text-slate-500">Chưa có học sinh.</p>
+        )}
+
         {/* Thông tin dòng dưới chân bảng */}
         <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-500">
-          <span>Tổng số học sinh: <strong className="text-slate-800">{rows.length}</strong></span>
+          <span>Tổng số học sinh: <strong className="text-slate-800">{studentCount}</strong></span>
+          <span>Đã nhập điểm: <strong className="text-primary">{scoredCount}</strong></span>
         </div>
       </div>
 
@@ -1074,8 +1077,8 @@ export const GradingView: React.FC<GradingViewProps> = ({
           <button
             type="button"
             onClick={handleExportExcel}
-            disabled={isExporting}
-            className="inline-flex min-h-[44px] h-9 items-center justify-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-5 text-xs font-bold transition shadow-sm active:scale-95 cursor-pointer disabled:opacity-50"
+            disabled={isExporting || !canExport}
+            className="inline-flex min-h-[44px] h-9 items-center justify-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-5 text-xs font-bold transition shadow-sm active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-600"
             title="Xuất bảng điểm ra tệp Excel (.xlsx)"
           >
             <FileSpreadsheet className="h-4 w-4 text-white" />
@@ -1097,7 +1100,7 @@ export const GradingView: React.FC<GradingViewProps> = ({
                   Xác nhận làm mới bảng điểm?
                 </h3>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                  Thao tác này sẽ xóa sạch danh sách hiện tại và tạo lại các dòng trống mới.
+                  Danh sách đang nhập sẽ bị xóa. Dữ liệu đã lưu vào lớp không bị ảnh hưởng.
                 </p>
               </div>
             </div>

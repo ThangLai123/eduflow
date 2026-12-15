@@ -51,6 +51,7 @@ export const ClassManagementView: React.FC<ClassManagementViewProps> = ({
   const [activeTab, setActiveTab] = useState<'students' | 'gradebook'>('students');
   const [searchStudent, setSearchStudent] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   // Modal State: Tạo lớp mới (chỉ 4 trường: Tên, Khối, Năm học, Môn học)
@@ -64,7 +65,7 @@ export const ClassManagementView: React.FC<ClassManagementViewProps> = ({
   const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
   const [newStudentName, setNewStudentName] = useState('');
   const [newStudentGender, setNewStudentGender] = useState<'Nam' | 'Nữ'>('Nam');
-  const [newStudentDob, setNewStudentDob] = useState('01/01/2014');
+  const [newStudentDob, setNewStudentDob] = useState('');
 
   // Modal State: Import nhanh nhiều học sinh
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -97,6 +98,7 @@ export const ClassManagementView: React.FC<ClassManagementViewProps> = ({
     setIsLoading(true);
     try {
       const data = await fetchTeacherClasses(user, profile?.education_level);
+      setLoadError(null);
       setClassesList(data);
       if (data.length > 0) {
         setSelectedClassId((prev) => {
@@ -108,6 +110,7 @@ export const ClassManagementView: React.FC<ClassManagementViewProps> = ({
       }
     } catch (err: any) {
       console.error('Lỗi khi tải danh sách lớp:', err);
+      setLoadError(err?.message || 'Không tải được danh sách lớp. Vui lòng thử lại.');
     } finally {
       setIsLoading(false);
     }
@@ -215,6 +218,7 @@ export const ClassManagementView: React.FC<ClassManagementViewProps> = ({
       await loadClasses();
       setIsAddStudentOpen(false);
       setNewStudentName('');
+      setNewStudentDob('');
     } catch (err: any) {
       setNotification({ type: 'error', message: err.message || 'Lỗi khi thêm học sinh.' });
     } finally {
@@ -311,7 +315,7 @@ export const ClassManagementView: React.FC<ClassManagementViewProps> = ({
         name: parts[0],
         studentCode: parts[3] || undefined,
         gender: (parts[1] === 'Nữ' || parts[1] === 'Nu' ? 'Nữ' : 'Nam') as 'Nam' | 'Nữ',
-        dob: parts[2] || '01/01/2014'
+        dob: parts[2] || ''
       };
     });
 
@@ -453,10 +457,21 @@ export const ClassManagementView: React.FC<ClassManagementViewProps> = ({
                 <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
                 <span>Đang tải danh sách lớp...</span>
               </div>
+            ) : loadError && classesList.length === 0 ? (
+              <div className="p-4 text-center text-xs rounded-xl border border-rose-200 bg-rose-50 text-rose-800 space-y-2" role="alert">
+                <p className="font-semibold">{loadError}</p>
+                <button
+                  type="button"
+                  onClick={() => void loadClasses()}
+                  className="h-8 px-3 rounded-lg bg-white border border-rose-300 text-[11px] font-bold cursor-pointer"
+                >
+                  Thử lại
+                </button>
+              </div>
             ) : classesList.length === 0 ? (
               <div className="p-4 text-center text-xs text-textSecondary rounded-xl border border-dashed border-border space-y-1">
-                <p className="font-semibold text-textPrimary">Chưa có dữ liệu lớp học thuộc cấp học đang giảng dạy.</p>
-                <p className="text-[11px]">Bấm "+ Thêm" để tạo lớp mới!</p>
+                <p className="font-semibold text-textPrimary">Chưa có lớp học.</p>
+                <p className="text-[11px]">Bấm "+ Thêm" để tạo lớp.</p>
               </div>
             ) : (
               classesList.map((cls) => {

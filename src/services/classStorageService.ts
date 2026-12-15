@@ -4,9 +4,9 @@ import type { User } from '@supabase/supabase-js';
 import { 
   getGradesForEducationLevel, 
   isGradeInEducationLevel, 
-  validateGradeForLevel,
-  getUserScopedCacheKey
+  validateGradeForLevel
 } from '../utils/educationLevelHelper';
+import { getCurrentSchoolYear } from '../utils/schoolYear';
 
 const CLASSES_STORAGE_KEY = 'eduflow_classes_data';
 
@@ -31,8 +31,12 @@ function setStorageItem(key: string, value: string): void {
   inMemoryStore[key] = value;
 }
 
-function getUserStorageKey(userId?: string): string {
-  return userId ? `${CLASSES_STORAGE_KEY}_${userId}` : CLASSES_STORAGE_KEY;
+/** Lỗi tải danh sách lớp từ Supabase (mất kết nối, lỗi quyền...). Giao diện hiển thị lỗi + Thử lại. */
+export class ClassLoadError extends Error {
+  constructor(message = 'Không tải được danh sách lớp. Vui lòng thử lại.') {
+    super(message);
+    this.name = 'ClassLoadError';
+  }
 }
 
 export function isUuid(str?: string): boolean {
@@ -53,110 +57,13 @@ function generateUuid(): string {
   });
 }
 
-// ==============================================================================
-// DỮ LIỆU DEMO DÀNH CHO KHÁCH VÃNG LAI (CHƯA ĐĂNG NHẬP / MÔI TRƯỜNG TEST)
-// Khi giáo viên đăng nhập bằng tài khoản Supabase thật, hệ thống CHỈ tải các lớp
-// thuộc sở hữu của giáo viên đó từ bảng teacher_classes, KHÔNG tự động hiển thị demo.
-// ==============================================================================
-export const DEFAULT_SAMPLE_CLASSES: ClassItem[] = [
-  {
-    id: 'class-6a1',
-    name: 'Lớp 6A1 (Demo)',
-    grade: '6',
-    schoolYear: '2025-2026',
-    subject: 'Toán học',
-    teacherName: 'Nguyễn Văn An',
-    studentCount: 8, // Sĩ số khớp chính xác với 8 học sinh thực tế
-    createdAt: '2026-09-05T08:00:00Z',
-    updatedAt: '2026-10-25T14:30:00Z',
-    linkedExams: [
-      {
-        examId: 'exam-sample-6-15p',
-        title: 'Kiểm tra 15 phút – Phép cộng trừ số nguyên',
-        subject: 'Toán học',
-        date: '2026-10-15',
-        totalQuestions: 10,
-        status: 'graded',
-        averageScore: 8.3
-      },
-      {
-        examId: 'exam-sample-6-midterm',
-        title: 'Đề kiểm tra Giữa học kỳ 1 Toán 6',
-        subject: 'Toán học',
-        date: '2026-10-24',
-        totalQuestions: 20,
-        status: 'graded',
-        averageScore: 7.9
-      }
-    ],
-    students: [
-      { stt: 1, id: 'HS0601', studentCode: 'HS0601', name: 'Nguyễn Văn An', gender: 'Nam', dob: '15/03/2014', avgScore: 8.5, status: 'Đang học', scores: { 'exam-sample-6-15p': 8.5, 'exam-sample-6-midterm': 8.0 } },
-      { stt: 2, id: 'HS0602', studentCode: 'HS0602', name: 'Trần Minh Anh', gender: 'Nữ', dob: '22/07/2014', avgScore: 9.8, status: 'Đang học', scores: { 'exam-sample-6-15p': 10.0, 'exam-sample-6-midterm': 9.5 } },
-      { stt: 3, id: 'HS0603', studentCode: 'HS0603', name: 'Lê Văn Bình', gender: 'Nam', dob: '10/11/2014', avgScore: 7.0, status: 'Đang học', scores: { 'exam-sample-6-15p': 6.5, 'exam-sample-6-midterm': 7.5 } },
-      { stt: 4, id: 'HS0604', studentCode: 'HS0604', name: 'Phạm Minh Khoa', gender: 'Nam', dob: '05/01/2014', avgScore: 8.0, status: 'Đang học', scores: { 'exam-sample-6-15p': 8.0, 'exam-sample-6-midterm': 8.0 } },
-      { stt: 5, id: 'HS0605', studentCode: 'HS0605', name: 'Hoàng Thu Thảo', gender: 'Nữ', dob: '19/09/2014', avgScore: 9.3, status: 'Đang học', scores: { 'exam-sample-6-15p': 9.5, 'exam-sample-6-midterm': 9.0 } },
-      { stt: 6, id: 'HS0606', studentCode: 'HS0606', name: 'Vũ Đức Thịnh', gender: 'Nam', dob: '12/04/2014', avgScore: 7.8, status: 'Đang học', scores: { 'exam-sample-6-15p': 8.0, 'exam-sample-6-midterm': 7.5 } },
-      { stt: 7, id: 'HS0607', studentCode: 'HS0607', name: 'Đặng Ngọc Mai', gender: 'Nữ', dob: '30/08/2014', avgScore: 8.8, status: 'Đang học', scores: { 'exam-sample-6-15p': 9.0, 'exam-sample-6-midterm': 8.5 } },
-      { stt: 8, id: 'HS0608', studentCode: 'HS0608', name: 'Bùi Gia Huy', gender: 'Nam', dob: '17/12/2014', avgScore: 6.8, status: 'Đang học', scores: { 'exam-sample-6-15p': 7.0, 'exam-sample-6-midterm': 6.5 } }
-    ]
-  },
-  {
-    id: 'class-9a',
-    name: 'Lớp 9A (Demo)',
-    grade: '9',
-    schoolYear: '2025-2026',
-    subject: 'Toán học',
-    teacherName: 'Trần Thị Mai',
-    studentCount: 5, // Sĩ số khớp chính xác với 5 học sinh thực tế
-    createdAt: '2026-09-05T08:00:00Z',
-    updatedAt: '2026-10-26T16:00:00Z',
-    linkedExams: [
-      {
-        examId: 'exam-ts10-hanoi-01',
-        title: 'Đề thi thử Tuyển sinh vào Lớp 10 – Cấu trúc Sở GD&ĐT Hà Nội',
-        subject: 'Toán học',
-        date: '2026-10-26',
-        totalQuestions: 15,
-        status: 'grading',
-        averageScore: 7.5
-      }
-    ],
-    students: [
-      { stt: 1, id: 'HS0901', studentCode: 'HS0901', name: 'Nguyễn Tùng Anh', gender: 'Nam', dob: '18/02/2011', avgScore: 8.5, status: 'Đang học', scores: { 'exam-ts10-hanoi-01': 8.5 } },
-      { stt: 2, id: 'HS0902', studentCode: 'HS0902', name: 'Lê Bảo Châu', gender: 'Nữ', dob: '14/06/2011', avgScore: 9.0, status: 'Đang học', scores: { 'exam-ts10-hanoi-01': 9.0 } },
-      { stt: 3, id: 'HS0903', studentCode: 'HS0903', name: 'Trần Gia Bảo', gender: 'Nam', dob: '03/10/2011', avgScore: 7.0, status: 'Đang học', scores: { 'exam-ts10-hanoi-01': 7.0 } },
-      { stt: 4, id: 'HS0904', studentCode: 'HS0904', name: 'Phạm Quỳnh Chi', gender: 'Nữ', dob: '29/12/2011', avgScore: 8.0, status: 'Đang học', scores: { 'exam-ts10-hanoi-01': 8.0 } },
-      { stt: 5, id: 'HS0905', studentCode: 'HS0905', name: 'Đỗ Tuấn Kiệt', gender: 'Nam', dob: '08/04/2011', avgScore: 6.5, status: 'Đang học', scores: { 'exam-ts10-hanoi-01': 6.5 } }
-    ]
-  },
-  {
-    id: 'class-12a1',
-    name: 'Lớp 12A1 (Demo)',
-    grade: '12',
-    schoolYear: '2025-2026',
-    subject: 'Toán học',
-    teacherName: 'Lê Hoàng Nam',
-    studentCount: 4, // Sĩ số khớp chính xác với 4 học sinh thực tế
-    createdAt: '2026-09-05T08:00:00Z',
-    updatedAt: '2026-10-27T09:00:00Z',
-    linkedExams: [
-      {
-        examId: 'exam-thpt-2026-01',
-        title: 'Đề khảo sát Tốt nghiệp THPT 2026 môn Toán – Cấu trúc mới Bộ GD&ĐT',
-        subject: 'Toán học',
-        date: '2026-10-27',
-        totalQuestions: 22,
-        status: 'pending'
-      }
-    ],
-    students: [
-      { stt: 1, id: 'HS1201', studentCode: 'HS1201', name: 'Trịnh Hoàng Long', gender: 'Nam', dob: '01/01/2008', avgScore: 9.2, status: 'Đang học' },
-      { stt: 2, id: 'HS1202', studentCode: 'HS1202', name: 'Nguyễn Diệu Linh', gender: 'Nữ', dob: '19/05/2008', avgScore: 8.8, status: 'Đang học' },
-      { stt: 3, id: 'HS1203', studentCode: 'HS1203', name: 'Đoàn Quang Khải', gender: 'Nam', dob: '28/09/2008', avgScore: 7.9, status: 'Đang học' },
-      { stt: 4, id: 'HS1204', studentCode: 'HS1204', name: 'Võ Thị Phương Anh', gender: 'Nữ', dob: '14/11/2008', avgScore: 9.5, status: 'Đang học' }
-    ]
-  }
-];
+// Các bản cũ của EduFlow từng tự ghi 3 lớp demo (6A1/9A/12A1 "(Demo)") vào bộ nhớ trình duyệt.
+// Chỉ loại đúng các bản ghi demo đó khi đọc; không đụng lớp do giáo viên tạo.
+const LEGACY_DEMO_CLASS_IDS = new Set(['class-6a1', 'class-9a', 'class-12a1']);
+
+export function isLegacyDemoClass(c: Pick<ClassItem, 'id' | 'name'> | null | undefined): boolean {
+  return !!c && LEGACY_DEMO_CLASS_IDS.has(c.id) && /\(Demo\)\s*$/.test(c.name || '');
+}
 
 // ==============================================================================
 // 1. CÁC HÀM XỬ LÝ BẤT ĐỒNG BỘ VỚI SUPABASE DATABASE (CHÍNH THỨC CHO GIÁO VIÊN)
@@ -172,7 +79,6 @@ export async function fetchTeacherClasses(
   user: User | null,
   educationLevel?: EducationLevel | null
 ): Promise<ClassItem[]> {
-  const scopedKey = getUserScopedCacheKey(CLASSES_STORAGE_KEY, user?.id, educationLevel);
 
   if (user && isSupabaseConfigured() && supabase) {
     try {
@@ -215,18 +121,8 @@ export async function fetchTeacherClasses(
 
       if (error) {
         console.warn('[ClassStorageService] Lỗi khi truy vấn teacher_classes trên Supabase:', error.message);
-        // Fallback đọc bộ nhớ tạm của giáo viên này theo cache key đã cô lập theo cấp học
-        const cached = getStorageItem(scopedKey) || getStorageItem(getUserStorageKey(user.id));
-        if (cached) {
-          try {
-            const list: ClassItem[] = JSON.parse(cached);
-            if (educationLevel) {
-              return list.filter(c => isGradeInEducationLevel(c.grade, educationLevel));
-            }
-            return list;
-          } catch (_e) {}
-        }
-        return [];
+        // Không thay bằng dữ liệu cũ/dữ liệu mẫu: giao diện hiển thị lỗi và cho thử lại.
+        throw new ClassLoadError();
       }
 
       // Ánh xạ bản ghi CSDL Supabase sang cấu trúc ClassItem
@@ -271,12 +167,11 @@ export async function fetchTeacherClasses(
         };
       });
 
-      // Lưu đệm vào localStorage theo scopedKey cô lập để đổi tài khoản/cấp học không bị lẫn
-      setStorageItem(scopedKey, JSON.stringify(realClasses));
       return realClasses;
     } catch (err) {
+      if (err instanceof ClassLoadError) throw err;
       console.error('[ClassStorageService] Ngoại lệ khi tải danh sách lớp từ Supabase:', err);
-      return [];
+      throw new ClassLoadError();
     }
   }
 
@@ -476,11 +371,6 @@ export async function createTeacherClass(
         isOffline: false
       };
 
-      // Đồng bộ đệm cục bộ
-      const current = await fetchTeacherClasses(verifiedUser);
-      const updatedList = [createdItem, ...current.filter(c => c.id !== createdItem.id)];
-      setStorageItem(getUserStorageKey(teacherId), JSON.stringify(updatedList));
-
       return { success: true, data: createdItem, isOffline: false };
     } catch (err: any) {
       return { success: false, error: err.message || 'Không thể kết nối cơ sở dữ liệu.' };
@@ -635,7 +525,7 @@ export async function addStudentToTeacherClass(
     studentCode: student.studentCode?.trim() || undefined,
     name,
     gender: student.gender || 'Nam',
-    dob: student.dob || '01/01/2014',
+    dob: student.dob || '',
     status: student.status || 'Đang học',
     scores: {}
   });
@@ -1127,27 +1017,23 @@ export async function saveScoresForTeacherClass(
  * Lấy toàn bộ danh sách lớp học từ bộ nhớ cục bộ
  */
 export function getStoredClasses(educationLevel?: EducationLevel | null): ClassItem[] {
+  let list: ClassItem[] = [];
   try {
     const raw = getStorageItem(CLASSES_STORAGE_KEY);
-    let list: ClassItem[] = DEFAULT_SAMPLE_CLASSES;
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        list = parsed;
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(parsed)) {
+      list = parsed.filter((c: ClassItem) => !isLegacyDemoClass(c));
+      if (list.length !== parsed.length) {
+        setStorageItem(CLASSES_STORAGE_KEY, JSON.stringify(list));
       }
-    } else {
-      setStorageItem(CLASSES_STORAGE_KEY, JSON.stringify(DEFAULT_SAMPLE_CLASSES));
     }
-    if (educationLevel) {
-      return list.filter(c => isGradeInEducationLevel(c.grade, educationLevel));
-    }
-    return list;
   } catch (_err) {
-    if (educationLevel) {
-      return DEFAULT_SAMPLE_CLASSES.filter(c => isGradeInEducationLevel(c.grade, educationLevel));
-    }
-    return DEFAULT_SAMPLE_CLASSES;
+    list = [];
   }
+  if (educationLevel) {
+    return list.filter(c => isGradeInEducationLevel(c.grade, educationLevel));
+  }
+  return list;
 }
 
 /**
@@ -1172,7 +1058,7 @@ export function saveClass(classData: Partial<ClassItem> & { name: string; grade:
         id: classData.id,
         name: classData.name,
         grade: classData.grade,
-        schoolYear: classData.schoolYear || '2025-2026',
+        schoolYear: classData.schoolYear || getCurrentSchoolYear(),
         subject: classData.subject || 'Toán học',
         teacherName: classData.teacherName || 'Giáo viên bộ môn',
         studentCount: classData.students?.length || 0,
@@ -1189,7 +1075,7 @@ export function saveClass(classData: Partial<ClassItem> & { name: string; grade:
       id: newId,
       name: classData.name,
       grade: classData.grade,
-      schoolYear: classData.schoolYear || '2025-2026',
+      schoolYear: classData.schoolYear || getCurrentSchoolYear(),
       subject: classData.subject || 'Toán học',
       teacherName: classData.teacherName || 'Giáo viên bộ môn',
       studentCount: classData.students?.length || 0,
@@ -1309,7 +1195,7 @@ export function importStudentsToClass(
     studentCode: item.studentCode || item.id || `HS${cls.grade}${String(startStt + idx + 1).padStart(2, '0')}`,
     name: item.name.trim(),
     gender: item.gender || 'Nam',
-    dob: item.dob || '01/01/2014',
+    dob: item.dob || '',
     status: 'Đang học',
     scores: {}
   }));

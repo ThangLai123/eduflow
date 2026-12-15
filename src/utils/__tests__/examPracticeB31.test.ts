@@ -6,7 +6,7 @@ import {
   previewAttachedExamFile,
   getAttachedExamFileUrl,
   getTeacherUploadedExams,
-  getCuratedSampleExams,
+  getPracticeExams,
   uploadTeacherExam,
   deletePracticeExam
 } from '../../services/examPracticeService';
@@ -187,14 +187,10 @@ describe('Giai đoạn B3.1: Ngân hàng Đề thi có sẵn từ Supabase Produ
   // 3. TÁCH BẠCH DỮ LIỆU THẬT VÀ DỮ LIỆU MẪU (KHÔNG TỰ Ý ĐỔ ĐỀ GIẢ)
   // =========================================================================
   describe('3. Tách bạch nguồn dữ liệu & Không tự ý đổ dữ liệu mẫu khi kết quả Supabase rỗng', () => {
-    it('đề mẫu tham khảo offline được đánh dấu isDemoSample = true và isFromSupabase = false', () => {
-      const samples = getCuratedSampleExams('lower_secondary');
-      expect(samples.length).toBeGreaterThan(0);
-      samples.forEach(s => {
-        expect(s.isDemoSample).toBe(true);
-        expect(s.isFromSupabase).toBe(false);
-        expect(s.isUploadedByTeacher).toBe(false);
-      });
+    it('không còn đề mẫu viết cứng: kho đề trống khi giáo viên chưa lưu đề nào', () => {
+      localStorage.clear();
+      expect(getPracticeExams('lower_secondary')).toEqual([]);
+      expect(getPracticeExams()).toEqual([]);
     });
 
     it('đề giáo viên tự tải lên được đánh dấu isUploadedByTeacher = true', () => {

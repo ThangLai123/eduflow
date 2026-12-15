@@ -8,7 +8,7 @@ import {
   validateGradeForLevel,
   getUserScopedCacheKey
 } from '../educationLevelHelper';
-import { getPracticeExams } from '../../services/examPracticeService';
+import { getPracticeExams, uploadTeacherExam } from '../../services/examPracticeService';
 import { 
   createTeacherClass 
 } from '../../services/classStorageService';
@@ -93,38 +93,20 @@ describe('B1.3 - Tự động lọc toàn bộ dữ liệu theo cấp học củ
       expect(isExamMatchingEducationLevel(examTN, 'primary')).toBe(false);
     });
 
-    it('Kho đề thi getPracticeExams lọc chuẩn xác theo 3 cấp học', () => {
-      // Tiểu học: Chỉ thấy đề lớp 1-5, không thấy đề THCS hay THPT
-      const primaryExams = getPracticeExams('primary');
-      expect(primaryExams.length).toBeGreaterThan(0);
-      primaryExams.forEach(e => {
-        expect(['1', '2', '3', '4', '5']).toContain(String(e.grade));
-        expect(e.title.toLowerCase()).not.toContain('tốt nghiệp thpt');
-        expect(e.title.toLowerCase()).not.toContain('tuyển sinh vào 10');
-      });
+    it('Kho đề thi getPracticeExams (đề giáo viên đã lưu) lọc chuẩn xác theo 3 cấp học', () => {
+      const base = { subject: 'Toán học', schoolYear: '2026-2027', durationMinutes: 45, description: '', fileName: 'de.pdf' };
+      uploadTeacherExam({ ...base, title: 'Đề Toán 3', grade: '3', examType: 'midterm' });
+      uploadTeacherExam({ ...base, title: 'Đề Tuyển sinh vào lớp 10', grade: '9', examType: 'tuyensinh10' });
+      uploadTeacherExam({ ...base, title: 'Đề Tốt nghiệp THPT', grade: '12', examType: 'totnghiepthpt' });
 
-      // THCS: Chỉ thấy đề lớp 6-9 và đề Tuyển sinh 10, không thấy đề Tốt nghiệp THPT
-      const thcsExams = getPracticeExams('lower_secondary');
-      expect(thcsExams.length).toBeGreaterThan(0);
-      const hasTS10 = thcsExams.some(e => e.title.includes('Tuyển sinh vào lớp 10') || (e as any).category === 'tuyensinh10' || e.examType === 'tuyensinh10');
-      expect(hasTS10).toBe(true);
-      const hasTNTHPT = thcsExams.some(e => e.title.includes('Tốt nghiệp THPT') || (e as any).category === 'totnghiepthpt' || e.examType === 'totnghiepthpt');
-      expect(hasTNTHPT).toBe(false);
-
-      // THPT: Chỉ thấy đề 10-12 và Tốt nghiệp THPT, không thấy đề Tuyển sinh 10
-      const thptExams = getPracticeExams('upper_secondary');
-      expect(thptExams.length).toBeGreaterThan(0);
-      const hasTNTHPTInTHPT = thptExams.some(e => e.title.includes('Tốt nghiệp THPT') || (e as any).category === 'totnghiepthpt' || e.examType === 'totnghiepthpt');
-      expect(hasTNTHPTInTHPT).toBe(true);
-      const hasTS10InTHPT = thptExams.some(e => e.title.includes('Tuyển sinh vào lớp 10') || (e as any).category === 'tuyensinh10');
-      expect(hasTS10InTHPT).toBe(false);
-    });
-
-    it('EduFlow Bank Admin (khi không truyền educationLevel): Nhìn thấy toàn bộ đề thi từ lớp 1 - 12', () => {
-      const allExams = getPracticeExams();
-      expect(allExams.length).toBeGreaterThan(getPracticeExams('primary').length);
-      expect(allExams.length).toBeGreaterThan(getPracticeExams('lower_secondary').length);
-      expect(allExams.length).toBeGreaterThan(getPracticeExams('upper_secondary').length);
+      expect(getPracticeExams('primary').map(e => e.grade)).toEqual(['3']);
+      const thcs = getPracticeExams('lower_secondary');
+      expect(thcs.some(e => e.examType === 'tuyensinh10')).toBe(true);
+      expect(thcs.some(e => e.examType === 'totnghiepthpt')).toBe(false);
+      const thpt = getPracticeExams('upper_secondary');
+      expect(thpt.some(e => e.examType === 'totnghiepthpt')).toBe(true);
+      expect(thpt.some(e => e.examType === 'tuyensinh10')).toBe(false);
+      expect(getPracticeExams().length).toBe(3);
     });
   });
 

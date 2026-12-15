@@ -152,15 +152,16 @@ export const QuickQuestionsEditor: React.FC<QuickQuestionsEditorProps> = ({
       id: createStableId('qq'),
       orderIndex: content.questions.length,
       cognitiveLevel: 'understanding' as CognitiveLevel,
-      prompt: 'Nhập nội dung câu hỏi mới...',
-      explanation: 'Giải thích ngắn cho giáo viên.',
+      // Câu hỏi thêm tay bắt đầu trống để giáo viên tự nhập (không điền sẵn nội dung mẫu).
+      prompt: '',
+      explanation: '',
     };
     let newItem: QuickQuestionItem;
     if (type === 'mcq') {
       newItem = {
         ...base,
         type: 'mcq',
-        options: ['Phương án A', 'Phương án B', 'Phương án C', 'Phương án D'],
+        options: ['', '', '', ''],
         correctOptionIndex: 0,
         correctAnswer: 'A',
       };
@@ -170,18 +171,18 @@ export const QuickQuestionsEditor: React.FC<QuickQuestionsEditorProps> = ({
       newItem = {
         ...base,
         type: 'short_answer',
-        correctAnswer: 'Đáp án ngắn',
-        acceptableAnswers: ['Đáp án ngắn'],
+        correctAnswer: '',
+        acceptableAnswers: [],
       };
     } else if (type === 'open_ended') {
       newItem = {
         ...base,
         type: 'open_ended',
-        keyPoints: ['Ý chính 1', 'Ý chính 2'],
-        sampleResponse: 'Gợi ý trả lời mẫu.',
+        keyPoints: [],
+        sampleResponse: '',
       };
     } else {
-      newItem = { ...base, type: 'oral', expectedAnswer: 'Câu trả lời mong đợi.' };
+      newItem = { ...base, type: 'oral', expectedAnswer: '' };
     }
     onChangeContent({ ...content, questions: [...content.questions, newItem] });
   };
@@ -538,6 +539,7 @@ export const QuickQuestionsEditor: React.FC<QuickQuestionsEditorProps> = ({
                 rows={2}
                 aria-label={`Nội dung câu ${idx + 1}`}
                 value={q.prompt}
+                placeholder="Nhập câu hỏi"
                 onChange={(e) => updateQuestion(idx, { ...q, prompt: e.target.value })}
                 className="ef-textarea font-medium leading-snug"
               />
@@ -567,6 +569,7 @@ export const QuickQuestionsEditor: React.FC<QuickQuestionsEditorProps> = ({
                     <input
                       type="text"
                       value={opt}
+                      placeholder={`Phương án ${QUICK_QUESTION_OPTION_LETTERS[optIdx]}`}
                       onChange={(e) => {
                         const nextOpts = [...q.options] as [string, string, string, string];
                         nextOpts[optIdx] = e.target.value;

@@ -284,7 +284,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
           )}
 
           {/* Đổi mật khẩu gọn trong hồ sơ */}
-          {user.id !== 'demo-teacher-001' && (
+          {Boolean(user.id) && (
             <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 space-y-2">
               <button
                 type="button"

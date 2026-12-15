@@ -14,7 +14,6 @@ import {
   AlertTriangle,
   RotateCw,
   Layers,
-  Sparkles,
   ChevronLeft,
   ChevronRight,
   ShieldCheck
@@ -25,11 +24,11 @@ import {
   deletePracticeExam,
   fetchPublishedExamsFromSupabase,
   getTeacherUploadedExams,
-  getCuratedSampleExams,
   downloadAttachedExamFile,
   previewAttachedExamFile
 } from '../services/examPracticeService';
 import { exportExamToWord } from '../utils/examDocxExporter';
+import { getCurrentSchoolYear } from '../utils/schoolYear';
 import { useAuth } from '../context/AuthContext';
 import { 
   getGradesForEducationLevel, 
@@ -44,7 +43,7 @@ interface ExamPracticeLibraryViewProps {
   onSelectExamForGrading?: (exam: PracticeExamItem) => void;
 }
 
-type SourceTab = 'all' | 'supabase_bank' | 'my_uploads' | 'sample_demos';
+type SourceTab = 'all' | 'supabase_bank' | 'my_uploads';
 
 const ITEMS_PER_PAGE = 9;
 
@@ -59,7 +58,6 @@ export const ExamPracticeLibraryView: React.FC<ExamPracticeLibraryViewProps> = (
   // Danh sách các nguồn dữ liệu
   const [publishedExams, setPublishedExams] = useState<PracticeExamItem[]>([]);
   const [teacherExams, setTeacherExams] = useState<PracticeExamItem[]>([]);
-  const [sampleExams, setSampleExams] = useState<PracticeExamItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
@@ -132,10 +130,6 @@ export const ExamPracticeLibraryView: React.FC<ExamPracticeLibraryViewProps> = (
     const localTeacher = getTeacherUploadedExams(profile?.education_level);
     setTeacherExams(localTeacher);
 
-    // 2. Tải đề mẫu ngoại tuyến (lọc theo cấp học và môn)
-    const samples = getCuratedSampleExams(profile?.education_level, teacherSubject);
-    setSampleExams(samples);
-
     // 3. Tải đề chính thức từ Supabase Production (lọc theo cấp học và môn)
     try {
       const result = await fetchPublishedExamsFromSupabase(profile?.education_level, teacherSubject);
@@ -160,14 +154,17 @@ export const ExamPracticeLibraryView: React.FC<ExamPracticeLibraryViewProps> = (
         return publishedExams;
       case 'my_uploads':
         return teacherExams;
-      case 'sample_demos':
-        return sampleExams;
       case 'all':
       default:
-        // Gộp đề phát hành và đề của tôi, không tự ý trộn đề mẫu hardcode vào
         return [...publishedExams, ...teacherExams];
     }
-  }, [activeTab, publishedExams, teacherExams, sampleExams]);
+  }, [activeTab, publishedExams, teacherExams]);
+
+  // Năm học lấy từ dữ liệu đề thật đang có
+  const yearOptions = useMemo(
+    () => Array.from(new Set(currentTabExams.map((e) => e.schoolYear).filter(Boolean))).sort().reverse(),
+    [currentTabExams]
+  );
 
   // Lọc danh sách đề thi theo đa tiêu chí (chuẩn hóa so sánh môn học)
   const filteredExams = useMemo(() => {
@@ -215,7 +212,7 @@ export const ExamPracticeLibraryView: React.FC<ExamPracticeLibraryViewProps> = (
       title: uploadTitle.trim(),
       subject: uploadSubject,
       grade: uploadGrade,
-      schoolYear: '2025-2026',
+      schoolYear: getCurrentSchoolYear(),
       examType: uploadType,
       durationMinutes: uploadDuration,
       description: `Đề thi do giáo viên tải lên: ${uploadFile.name}`,
@@ -226,7 +223,7 @@ export const ExamPracticeLibraryView: React.FC<ExamPracticeLibraryViewProps> = (
 
     setNoticeMessage({
       type: 'success',
-      text: `Đã lưu thành công đề thi cá nhân: "${newExam.title}"`
+      text: `Đã lưu "${newExam.title}" vào Đề của tôi trên thiết bị này. Tệp gốc không được tải lên máy chủ.`
     });
 
     // Cập nhật lại danh sách cá nhân
@@ -600,24 +597,6 @@ export const ExamPracticeLibraryView: React.FC<ExamPracticeLibraryViewProps> = (
           </span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('sample_demos')}
-          className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition whitespace-nowrap ml-auto ${
-            activeTab === 'sample_demos'
-              ? 'bg-amber-600 text-white shadow-xs'
-              : 'bg-surface hover:bg-slate-100 text-amber-700 border border-amber-200'
-          }`}
-          title="Dữ liệu mẫu tham khảo cấu trúc đề"
-        >
-          <Sparkles className="h-3.5 w-3.5" />
-          <span>Đề mẫu tham khảo</span>
-          <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-            activeTab === 'sample_demos' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'
-          }`}>
-            {sampleExams.length}
-          </span>
-        </button>
       </div>
 
       {/* 4. Thanh Bộ lọc đa tiêu chí */}
@@ -757,9 +736,9 @@ export const ExamPracticeLibraryView: React.FC<ExamPracticeLibraryViewProps> = (
               className="w-full h-9.5 px-3 rounded-xl border border-border bg-surface text-xs focus:outline-none focus:border-primary truncate"
             >
               <option value="all">Tất cả các năm</option>
-              <option value="2025-2026">2025 - 2026</option>
-              <option value="2024-2025">2024 - 2025</option>
-              <option value="2023-2024">2023 - 2024</option>
+              {yearOptions.map((y) => (
+                <option key={y} value={y}>{y.replace('-', ' - ')}</option>
+              ))}
             </select>
           </div>
 
@@ -787,7 +766,6 @@ export const ExamPracticeLibraryView: React.FC<ExamPracticeLibraryViewProps> = (
             Tìm thấy <strong>{filteredExams.length}</strong> bộ đề phù hợp
             {activeTab === 'supabase_bank' && ' trong Ngân hàng EduFlow'}
             {activeTab === 'my_uploads' && ' trong mục Đề của tôi'}
-            {activeTab === 'sample_demos' && ' trong kho Đề mẫu'}
           </span>
           {totalPages > 1 && (
             <span>Trang {currentPage} / {totalPages}</span>
@@ -887,12 +865,6 @@ export const ExamPracticeLibraryView: React.FC<ExamPracticeLibraryViewProps> = (
                         </span>
                       )}
 
-                      {exam.isDemoSample && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">
-                          Đề mẫu tham khảo
-                        </span>
-                      )}
-
                       {exam.examType === 'tuyensinh10' && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
                           Tuyển sinh 10
@@ -931,7 +903,7 @@ export const ExamPracticeLibraryView: React.FC<ExamPracticeLibraryViewProps> = (
                   {/* Thông tin cấu trúc: Thời gian, câu hỏi, điểm */}
                   <div className="flex items-center gap-3 text-[11px] text-textSecondary pt-1 border-t border-slate-100">
                     <span>⏱ {exam.durationMinutes} phút</span>
-                    <span>📝 {exam.totalQuestions} câu</span>
+                    {exam.totalQuestions > 0 && <span>📝 {exam.totalQuestions} câu</span>}
                     <span>🎯 Thang {exam.totalScore}đ</span>
                   </div>
 

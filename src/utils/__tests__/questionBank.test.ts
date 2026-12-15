@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { 
   normalizeQuestionText, 
   calculateTextSimilarity, 
@@ -10,8 +10,9 @@ import {
   generateExamFromQuestionBank, 
   type ExamGenerationFromBankOptions 
 } from '../../services/examFromBankService';
+import { DEFAULT_VERIFIED_QUESTIONS } from './fixtures/questionBankFixtures';
 import { 
-  DEFAULT_VERIFIED_QUESTIONS,
+  QuestionBankLoadError,
   fetchQuestionBank,
   createQuestionInBank,
   updateQuestionInBank,
@@ -269,11 +270,31 @@ D. 1
   // 5. QUẢN LÝ DỮ LIỆU & BẢO VỆ QUYỀN RIÊNG TƯ (RLS)
   // =========================================================================
   describe('Dịch vụ Ngân hàng câu hỏi & Thao tác CRUD', () => {
-    it('lấy danh sách câu hỏi mặc định có sẵn', async () => {
-      const list = await fetchQuestionBank(null);
-      expect(list.length).toBeGreaterThanOrEqual(12);
-      expect(list.every(q => q.subject === 'Toán học')).toBe(true);
-    }, 10000);
+    it('lỗi Supabase: báo lỗi, KHÔNG trả về câu hỏi mẫu', async () => {
+      const { supabase } = await import('../../lib/supabase');
+      if (!supabase) return; // môi trường không cấu hình Supabase: nhánh cục bộ được kiểm ở test dưới
+      const failing: any = new Proxy({}, {
+        get: (_t, prop) => prop === 'then'
+          ? (resolve: (v: unknown) => void) => resolve({ data: null, error: { message: 'network down' } })
+          : () => failing,
+      });
+      const spy = vi.spyOn(supabase, 'from').mockReturnValue(failing);
+      await expect(fetchQuestionBank(null)).rejects.toBeInstanceOf(QuestionBankLoadError);
+      spy.mockRestore();
+    });
+
+    it('Supabase trả về rỗng: danh sách rỗng, không chèn câu hỏi mẫu', async () => {
+      const { supabase } = await import('../../lib/supabase');
+      if (!supabase) return;
+      const empty: any = new Proxy({}, {
+        get: (_t, prop) => prop === 'then'
+          ? (resolve: (v: unknown) => void) => resolve({ data: [], error: null })
+          : () => empty,
+      });
+      const spy = vi.spyOn(supabase, 'from').mockReturnValue(empty);
+      await expect(fetchQuestionBank(null)).resolves.toEqual([]);
+      spy.mockRestore();
+    });
 
     it('thêm, sửa và xóa câu hỏi cá nhân của giáo viên', async () => {
       const mockTeacher = { id: 'teacher-abc-123', email: 'teacher@school.edu.vn' } as any;

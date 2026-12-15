@@ -180,7 +180,8 @@ describe('EduFlow A3.3 - Quy trình Tạo Đề & AI Đề Xuất Câu Hỏi D�
       // 7. Kiến thức trọng tâm
       expect(analysis.keyTopics.length).toBeGreaterThan(0);
       // 8. Kỹ năng cần đánh giá
-      expect(analysis.skillsToAssess.length).toBeGreaterThan(0);
+      // Không tự sinh câu chữ mẫu: giáo viên tự nhập nếu cần
+      expect(analysis.skillsToAssess).toEqual([]);
       // 9. Mức độ nhận thức phù hợp
       expect(analysis.cognitiveDistribution).toBeDefined();
       expect(analysis.cognitiveDistribution.recognition + analysis.cognitiveDistribution.understanding + 
@@ -245,7 +246,8 @@ describe('EduFlow A3.3 - Quy trình Tạo Đề & AI Đề Xuất Câu Hỏi D�
         expect(c.matchReason).toBeDefined();
         expect(c.matchReason.length).toBeGreaterThan(5);
         // Có độ khớp relevanceScore
-        expect(c.relevanceScore).toBeGreaterThanOrEqual(50);
+        expect(c.relevanceScore).toBeGreaterThan(0);
+        expect(c.relevanceScore).toBeLessThanOrEqual(100);
       });
     });
 

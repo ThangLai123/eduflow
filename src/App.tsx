@@ -47,6 +47,7 @@ import {
 import type { NavTab, StudentGradeRow, MetaInfo, ExamModuleSection, ClassItem } from './types';
 import type { QuickQuestionSourceReference } from './types/quickQuestions';
 import type { TeacherLessonMaterial } from './types/weeklyLessonPlan';
+import { createInitialGradingRows } from './utils/quickGradingRows';
 
 // Phase 06B: Lazy loading các phân hệ & modal lớn để tối ưu initial bundle.
 // Các tab đã mở vẫn được giữ mounted (mountedTabs) nhằm bảo toàn 100% bản nháp chưa lưu khi chuyển tab.
@@ -389,13 +390,15 @@ function MainLayout() {
       subjectName: prev.subjectName || cls.subject
     }));
     if (cls.students.length > 0) {
-      setGradingRows(cls.students.map(s => ({
+      setGradingRows(cls.students.map((s, i) => ({
         id: `st-row-${s.id}`,
+        studentId: s.id,
+        stt: s.stt || i + 1,
         studentName: s.name,
         scoreRaw: '',
         scoreNumeric: null,
         status: 'empty',
-        statusMessage: 'Dòng trống'
+        statusMessage: ''
       })));
     }
     setCurrentTab('grading');
@@ -411,14 +414,8 @@ function MainLayout() {
     setCurrentTab('grading');
   };
 
-  // Quản lý dữ liệu bảng điểm trong React State (Bộ nhớ tạm của phiên làm việc - Nhập điểm nhanh)
-  const [gradingRows, setGradingRows] = useState<StudentGradeRow[]>([
-    { id: '1', studentName: 'Nguyễn Văn An', scoreRaw: '8.5', scoreNumeric: 8.5, status: 'valid', statusMessage: 'Hợp lệ' },
-    { id: '2', studentName: 'Trần Minh Anh', scoreRaw: '10', scoreNumeric: 10, status: 'valid', statusMessage: 'Hợp lệ' },
-    { id: '3', studentName: 'Lê Văn Bình', scoreRaw: '0', scoreNumeric: 0, status: 'valid', statusMessage: 'Hợp lệ' },
-    { id: '4', studentName: 'Phạm Minh Khoa', scoreRaw: '7.5', scoreNumeric: 7.5, status: 'valid', statusMessage: 'Hợp lệ' },
-    { id: '5', studentName: 'Hoàng Thu Thảo', scoreRaw: '9.0', scoreNumeric: 9.0, status: 'valid', statusMessage: 'Hợp lệ' },
-  ]);
+  // Bảng điểm Nhập điểm nhanh (bộ nhớ của phiên làm việc). Mở lần đầu: 1 dòng trống, không có học sinh mẫu.
+  const [gradingRows, setGradingRows] = useState<StudentGradeRow[]>(createInitialGradingRows);
 
   // Thông tin phụ: Tên lớp và Môn học (dùng cho tiêu đề Excel)
   const [gradingMeta, setGradingMeta] = useState<MetaInfo>({

@@ -48,6 +48,7 @@ import {
   getSubjectsForEducationLevel,
   normalizeSubjectName,
 } from '../../utils/subjectHelper';
+import { getCurrentSchoolYear } from '../../utils/schoolYear';
 
 interface WeeklyLessonPlanCreatorViewProps {
   onNavigate: (tab: NavTab) => void;
@@ -82,7 +83,7 @@ export const WeeklyLessonPlanCreatorView: React.FC<WeeklyLessonPlanCreatorViewPr
   });
   const [textbookSelect, setTextbookSelect] = useState<string>(TEXTBOOK_SERIES_OPTIONS[0]);
   const [customTextbook, setCustomTextbook] = useState<string>('');
-  const [academicYear, setAcademicYear] = useState<string>('2025-2026');
+  const [academicYear, setAcademicYear] = useState<string>(getCurrentSchoolYear);
   const [semester, setSemester] = useState<AcademicSemester>('1');
   const [weekNumber, setWeekNumber] = useState<number>(1);
   const [weekNumberInput, setWeekNumberInput] = useState<string>('1');

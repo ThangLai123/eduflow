@@ -47,7 +47,7 @@ import type {
   SchoolWideStats,
   ClassItem
 } from '../types';
-import { getStoredClasses, fetchTeacherClasses } from '../services/classStorageService';
+import { fetchTeacherClasses } from '../services/classStorageService';
 import { useAuth } from '../context/AuthContext';
 import { isGradeInEducationLevel } from '../utils/educationLevelHelper';
 import {
@@ -83,6 +83,7 @@ import {
   validateReportConsistency
 } from '../utils/pdfParser';
 import { exportPdfAnalyticsToExcel } from '../utils/pdfExporter';
+import { getCurrentSchoolYear, getSemesterForDate } from '../utils/schoolYear';
 
 export const AnalyticsView: React.FC = () => {
   const { user, profile } = useAuth();
@@ -103,18 +104,23 @@ export const AnalyticsView: React.FC = () => {
   const [selectedManagedClassId, setSelectedManagedClassId] = useState<string>('none');
   const [selectedManagedExamId, setSelectedManagedExamId] = useState<string>('auto');
 
+  const [classLoadFailed, setClassLoadFailed] = useState(false);
+  const [classReloadKey, setClassReloadKey] = useState(0);
+
   useEffect(() => {
     let isMounted = true;
     fetchTeacherClasses(user, profile?.education_level).then(cls => {
-      if (isMounted) setManagedClasses(cls);
+      if (!isMounted) return;
+      setManagedClasses(cls);
+      setClassLoadFailed(false);
     }).catch(() => {
-      if (isMounted) {
-        // Nếu đã đăng nhập thì khi lỗi mạng hoặc rỗng tuyệt đối không tự chèn dữ liệu mẫu giả!
-        setManagedClasses(user ? [] : getStoredClasses(profile?.education_level));
-      }
+      if (!isMounted) return;
+      // Lỗi kết nối: không chèn dữ liệu mẫu, hiển thị lỗi + Thử lại.
+      setManagedClasses([]);
+      setClassLoadFailed(true);
     });
     return () => { isMounted = false; };
-  }, [user, profile?.education_level]);
+  }, [user, profile?.education_level, classReloadKey]);
 
   // Tự động kiểm tra và bỏ chọn lớp nếu cấp học thay đổi khiến lớp đã chọn không còn thuộc cấp học đó
   useEffect(() => {
@@ -329,7 +335,7 @@ export const AnalyticsView: React.FC = () => {
             gradeBlock: inspection.gradeBlock || '',
             subjectName: inspection.subjectName || '',
             scoreType: inspection.scoreType || '',
-            schoolYear: inspection.schoolYear || '2025-2026',
+            schoolYear: inspection.schoolYear || getCurrentSchoolYear(),
             semester: inspection.semester || 'Học kỳ II',
             isAnalyzed: true
           };
@@ -557,7 +563,7 @@ export const AnalyticsView: React.FC = () => {
                 gradeBlock: inspection.gradeBlock || '',
                 subjectName: inspection.subjectName || '',
                 scoreType: inspection.scoreType || '',
-                schoolYear: inspection.schoolYear || '2025-2026',
+                schoolYear: inspection.schoolYear || getCurrentSchoolYear(),
                 semester: inspection.semester || 'Học kỳ II',
                 isAnalyzed: true
               };
@@ -636,7 +642,11 @@ export const AnalyticsView: React.FC = () => {
             }
           }
         }
-        const activeExamTitle = cls.linkedExams?.find(e => e.examId === activeExamId)?.title ||
+        const activeExam = cls.linkedExams?.find(e => e.examId === activeExamId);
+        // Học kỳ suy ra từ ngày bài kiểm tra (nếu có), không viết cứng.
+        const examDate = activeExam?.date ? new Date(activeExam.date) : null;
+        const semester = getSemesterForDate(examDate && !isNaN(examDate.getTime()) ? examDate : new Date());
+        const activeExamTitle = activeExam?.title ||
           (activeExamId === 'nhap_nhanh' ? 'Điểm nhập nhanh' : (activeExamId || 'Điểm đánh giá'));
 
         cls.students.forEach((student, idx) => {
@@ -705,7 +715,7 @@ export const AnalyticsView: React.FC = () => {
             gradeBlock: cls.grade,
             scoreType: activeExamTitle,
             schoolYear: cls.schoolYear,
-            semester: 'Học kỳ I',
+            semester,
             status,
             statusMessage,
             officialEvaluation
@@ -813,7 +823,7 @@ export const AnalyticsView: React.FC = () => {
       return true;
     });
 
-    const activeSchoolYear = filterSchoolYear !== 'all' ? filterSchoolYear : (scopeRecords[0]?.schoolYear || '2025-2026');
+    const activeSchoolYear = filterSchoolYear !== 'all' ? filterSchoolYear : (scopeRecords[0]?.schoolYear || getCurrentSchoolYear());
     const activeSemester = filterSemester !== 'all' ? filterSemester : (scopeRecords[0]?.semester || 'Cả năm');
     const activeSubject = filterSubject !== 'all' ? filterSubject : 'Tất cả môn';
 
@@ -1122,6 +1132,20 @@ export const AnalyticsView: React.FC = () => {
       </div>
 
       {/* Thông báo trạng thái / Cảnh báo */}
+      {classLoadFailed && (
+        <div className="flex items-center gap-2 rounded-lg p-2.5 text-2xs bg-rose-50 text-rose-800 border border-rose-200" role="alert">
+          <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+          <div className="flex-1">Không tải được danh sách lớp.</div>
+          <button
+            type="button"
+            onClick={() => setClassReloadKey((k) => k + 1)}
+            className="font-bold underline cursor-pointer"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+
       {statusNotice && (
         <div
           className={`flex items-start gap-2 rounded-lg p-2.5 text-2xs ${
@@ -1525,7 +1549,7 @@ export const AnalyticsView: React.FC = () => {
                           <label className="block text-3xs font-bold text-textSecondary mb-0.5">Năm học:</label>
                           <input
                             type="text"
-                            value={currentSheetConfig.schoolYear || '2025-2026'}
+                            value={currentSheetConfig.schoolYear || getCurrentSchoolYear()}
                             onChange={(e) => handleUpdateExcelSheetConfig(fileItem.id, { schoolYear: e.target.value })}
                             placeholder="2025-2026"
                             className="w-full h-7 rounded border border-border bg-white px-1.5 text-2xs text-textPrimary"
@@ -2753,7 +2777,7 @@ export const AnalyticsView: React.FC = () => {
                       )}
                     </div>
                     <p className="text-3xs text-textSecondary leading-relaxed">
-                      <strong>Bảo mật quyền riêng tư:</strong> Khi sử dụng AI trực tuyến, EduFlow chỉ gửi các chỉ số thống kê tổng hợp (tổng số học sinh, số lượng và tỷ lệ % từng nhóm), tuyệt đối <strong>KHÔNG</strong> gửi họ và tên, mã học sinh hay thông tin cá nhân ra ngoài. Nếu không nhập key, EduFlow tự động dùng bộ quy tắc chuyên môn chuẩn xác 100% chạy offline.
+                      <strong>Bảo mật quyền riêng tư:</strong> Khi sử dụng AI trực tuyến, EduFlow chỉ gửi các chỉ số thống kê tổng hợp (tổng số học sinh, số lượng và tỷ lệ % từng nhóm), tuyệt đối <strong>KHÔNG</strong> gửi họ và tên, mã học sinh hay thông tin cá nhân ra ngoài. Nếu không nhập key, EduFlow dùng bộ quy tắc nhận xét tính trực tiếp từ số liệu, chạy trên máy.
                     </p>
                   </div>
                 )}

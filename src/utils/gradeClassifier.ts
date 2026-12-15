@@ -1,4 +1,5 @@
 import type { BenchmarkCutoffs, BenchmarkGroup, OfficialEvaluationLevel } from '../types';
+import { getCurrentSchoolYear } from './schoolYear';
 
 export const DEFAULT_BENCHMARK_CUTOFFS: BenchmarkCutoffs = {
   xuatSacMin: 9.0,   // 9.0 - 10.0
@@ -162,12 +163,12 @@ export function detectGradeBlock(className: string): string {
  * Nhận diện Năm học từ chuỗi văn bản (ví dụ: "2025-2026", "2024 - 2025")
  */
 export function detectSchoolYear(text: string): string {
-  if (!text) return '2025-2026';
+  if (!text) return getCurrentSchoolYear();
   const match = text.match(/(20\d\d)\s*[-–/]\s*(20\d\d)/);
   if (match) {
     return `${match[1]}-${match[2]}`;
   }
-  return '2025-2026';
+  return getCurrentSchoolYear();
 }
 
 /**

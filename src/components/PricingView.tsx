@@ -271,19 +271,24 @@ export const PricingView: React.FC<PricingViewProps> = ({
   // Hợp nhất dữ liệu sống từ DB (giá 1 tháng / 3 tháng / 1 năm, trạng thái mở bán, hạn mức AI)
   // Ưu tiên giá từ DB khi Migration 06 đã áp dụng; giữ nguyên trạng thái `is_purchasable = false` (chưa mở thanh toán).
   const displayPlans: PlanDefinition[] = useMemo(() => {
+    // Giá gói trả phí CHỈ lấy từ Database. Chưa đọc được giá thì hiển thị "chưa cấu hình", không dùng giá viết cứng.
+    const withoutPaidPrice = (base: PlanDefinition): PlanDefinition =>
+      base.code === 'free'
+        ? base
+        : { ...base, priceMonthlyVnd: null, priceQuarterlyVnd: null, priceYearlyVnd: null, availabilityStatus: 'coming_soon' };
     const dbPlans = subscriptionCtx.publicPlans;
     if (!dbPlans || dbPlans.length === 0) {
-      return SUBSCRIPTION_PLANS;
+      return SUBSCRIPTION_PLANS.map(withoutPaidPrice);
     }
 
     const dbByCode = new Map(dbPlans.map((p) => [p.code, p]));
     return SUBSCRIPTION_PLANS.map((base) => {
       const live = dbByCode.get(base.code);
-      if (!live) return base;
+      if (!live) return withoutPaidPrice(base);
 
-      const resolvedMonthly = live.priceMonthlyVnd ?? base.priceMonthlyVnd;
-      const resolvedQuarterly = live.priceQuarterlyVnd ?? base.priceQuarterlyVnd;
-      const resolvedYearly = live.priceYearlyVnd ?? base.priceYearlyVnd;
+      const resolvedMonthly = base.code === 'free' ? base.priceMonthlyVnd : live.priceMonthlyVnd ?? null;
+      const resolvedQuarterly = base.code === 'free' ? base.priceQuarterlyVnd : live.priceQuarterlyVnd ?? null;
+      const resolvedYearly = base.code === 'free' ? base.priceYearlyVnd : live.priceYearlyVnd ?? null;
 
       const hasValidPaidPrice =
         base.code === 'free' ||

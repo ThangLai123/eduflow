@@ -10,6 +10,7 @@ import {
   type LessonPlanTeachingMethod,
   type TeacherLessonPlanMaterial,
 } from './lessonPlan';
+import { getCurrentSchoolYear } from '../utils/schoolYear';
 
 // ==============================================================================
 // EDUFLOW V2 – PHASE 03B – MÔ HÌNH DỮ LIỆU KẾ HOẠCH DẠY HỌC THEO TUẦN (SCHEMA V1)
@@ -476,7 +477,7 @@ export function validateAndNormalizeWeeklyPlanContent(
     academicYear:
       typeof obj.academicYear === 'string' && obj.academicYear.trim()
         ? obj.academicYear.trim()
-        : String(fallbackInput?.academicYear || '2025-2026'),
+        : String(fallbackInput?.academicYear || getCurrentSchoolYear()),
     semester,
     weekNumber: Math.max(1, Number(obj.weekNumber || fallbackInput?.weekNumber || 1)),
     textbookSeries:

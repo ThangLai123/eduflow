@@ -76,7 +76,8 @@ export const ExamGradingView: React.FC<ExamGradingViewProps> = ({
   const [aiIsFinalizing, setAiIsFinalizing] = useState<boolean>(false);
   const [aiSubMode, setAiSubMode] = useState<'smart_hybrid' | 'v1_lesson_plan'>('smart_hybrid');
 
-  const [bankQuestionsCount, setBankQuestionsCount] = useState<number>(0);
+  // null = chưa tải được (lỗi kết nối); không hiển thị số giả.
+  const [bankQuestionsCount, setBankQuestionsCount] = useState<number | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   // Danh sách bộ đề cá nhân đã lưu
@@ -133,7 +134,7 @@ export const ExamGradingView: React.FC<ExamGradingViewProps> = ({
       const qList = await fetchQuestionBank(user);
       setBankQuestionsCount(qList.length);
     } catch (_err) {
-      // fallback
+      setBankQuestionsCount(null);
     }
   };
 
@@ -285,7 +286,7 @@ export const ExamGradingView: React.FC<ExamGradingViewProps> = ({
                     : 'text-textSecondary hover:text-textPrimary hover:bg-slate-50 border border-transparent'
                 }`}
               >
-                3. Ngân hàng câu hỏi ({bankQuestionsCount > 0 ? bankQuestionsCount : '12+'})
+                3. Ngân hàng câu hỏi{bankQuestionsCount !== null ? ` (${bankQuestionsCount})` : ''}
               </button>
             </div>
 

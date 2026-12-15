@@ -17,6 +17,7 @@ import {
   detectGradeBlock,
   getStudentUniqueKey
 } from './gradeClassifier';
+import { getCurrentSchoolYear } from './schoolYear';
 
 /**
  * Tính toán phân bố theo nhóm điểm tham khảo (Mode A)
@@ -260,7 +261,7 @@ export function computeSchoolWideStats(
 ): SchoolWideStats {
   const scope = options?.scope || 'school';
   const analysisMode = options?.analysisMode || 'score_benchmark';
-  const schoolYear = options?.schoolYear || '2025-2026';
+  const schoolYear = options?.schoolYear || getCurrentSchoolYear();
   const semester = options?.semester || 'Cả năm';
   const subject = options?.subject || 'Tất cả môn';
   const cutoffs = options?.cutoffs || DEFAULT_BENCHMARK_CUTOFFS;

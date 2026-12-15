@@ -165,8 +165,9 @@ export function analyzeLessonPlanContent(
   const title = lessonPlan.lessonTitle || 'Bài học theo giáo án';
 
   // 1. Nhận diện môn học và lớp
-  const subject = lessonPlan.detectedSubject || 'Toán học';
-  const grade = lessonPlan.detectedGrade || '6';
+  // Không đoán môn/lớp: để trống để giáo viên chọn ở bước xác nhận.
+  const subject = lessonPlan.detectedSubject || '';
+  const grade = lessonPlan.detectedGrade || '';
 
   // 2. Nhận diện chủ đề kiến thức
   let topic = title.replace(/^(Kế hoạch bài dạy|Giáo án|Bài\s*\d*[:\s]*)/i, '').trim();
@@ -175,36 +176,20 @@ export function analyzeLessonPlanContent(
   if (topic.includes('(')) topic = topic.split('(')[0].trim();
 
   // 3. Mục tiêu bài học
-  let objectives = [...(lessonPlan.objectives || [])];
-  if (objectives.length === 0) {
-    objectives = [
-      `Nắm vững kiến thức trọng tâm về ${topic}`,
-      `Rèn luyện kỹ năng vận dụng vào giải bài tập thực tế`
-    ];
-  }
+  // Chỉ dùng nội dung đọc được từ giáo án; không tự sinh câu chữ mẫu.
+  const objectives = [...(lessonPlan.objectives || [])];
 
   // 4. Yêu cầu cần đạt chuẩn GDPT 2018
-  let requiredOutcomes = [...(lessonPlan.requiredOutcomes || [])];
-  if (requiredOutcomes.length === 0) {
-    requiredOutcomes = [
-      `Nhận biết và mô tả được khái niệm liên quan đến ${topic}`,
-      `Thực hiện được các phép toán / kỹ năng cơ bản về ${topic}`,
-      `Giải quyết được bài toán tình huống đơn giản`
-    ];
-  }
+  const requiredOutcomes = [...(lessonPlan.requiredOutcomes || [])];
 
   // 5. Kiến thức trọng tâm
   let keyTopics = [...(lessonPlan.keyTopics || [])];
-  if (keyTopics.length === 0) {
+  if (keyTopics.length === 0 && topic) {
     keyTopics = [topic];
   }
 
   // 6. Kỹ năng cần đánh giá
-  const skillsToAssess: string[] = [
-    `Kỹ năng tư duy logic và tính toán chính xác`,
-    `Kỹ năng đọc hiểu đề bài và phân tích dữ liệu`,
-    `Kỹ năng trình bày bài toán và lập luận khoa học`
-  ];
+  const skillsToAssess: string[] = [];
 
   // 7. Phân bố mức độ nhận thức khuyến nghị (Mặc định chuẩn kiểm tra định kỳ 40-30-20-10)
   const cognitiveDistribution: ExamDifficultyDistribution = {
@@ -215,7 +200,7 @@ export function analyzeLessonPlanContent(
   };
 
   // 8. Nội dung dự kiến kiểm tra
-  const assessmentScope = `Kiểm tra các yêu cầu cần đạt trọng tâm trong bài: ${title}. Trọng tâm đánh giá khả năng vận dụng quy tắc và nhận biết định lý.`;
+  const assessmentScope = '';
 
   return {
     grade,
@@ -239,7 +224,8 @@ function calculateRelevanceScore(
   q: QuestionBankItem,
   criteria: AIExamSearchCriteria
 ): { score: number; reason: string } {
-  let score = 50; // Điểm nền
+  // Điểm khớp từ khóa thực tế (0–100), không cộng điểm nền và không ép vào khoảng đẹp.
+  let score = 0;
   const reasons: string[] = [];
 
   const qText = (q.questionText || '').toLowerCase();
@@ -284,8 +270,7 @@ function calculateRelevanceScore(
     reasons.push(`Mức độ ${levelLabel}`);
   }
 
-  // Chuẩn hóa điểm trong khoảng 60% - 98%
-  const finalScore = Math.min(98, Math.max(60, score));
+  const finalScore = Math.round((Math.min(score, 55) / 55) * 100);
   const finalReason = reasons.length > 0 ? reasons.join(' • ') : `Phù hợp chương trình ${criteria.subject} ${criteria.grade}`;
 
   return { score: finalScore, reason: finalReason };

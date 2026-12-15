@@ -118,7 +118,7 @@ export const AILessonPlanWorkflowView: React.FC<AILessonPlanWorkflowViewProps> =
 
       setParsedLesson(parsed);
       if (parsed.isScanned) {
-        setScanWarning('Tài liệu PDF có dấu hiệu là bản scan mờ. Vui lòng rà soát lại thông tin AI trích xuất bên dưới.');
+        setScanWarning('Tài liệu PDF có dấu hiệu là bản scan mờ. Vui lòng rà soát lại thông tin trích xuất bên dưới.');
       }
 
       // Phân tích giáo án
@@ -140,6 +140,10 @@ export const AILessonPlanWorkflowView: React.FC<AILessonPlanWorkflowViewProps> =
   // Chuyển sang Bước 3 (Cấu hình đề)
   const handleConfirmAnalysis = () => {
     if (!analysis) return;
+    if (!analysis.subject.trim() || !analysis.grade.trim()) {
+      alert('Chưa xác định được môn học hoặc khối lớp từ giáo án. Vui lòng nhấn "Chỉnh sửa thông tin" để chọn.');
+      return;
+    }
     if (profile?.education_level && !isGradeInEducationLevel(analysis.grade, profile.education_level)) {
       alert(`Khối lớp "Lớp ${analysis.grade}" không thuộc cấp học ${getEducationLevelShortLabel(profile.education_level)} của Thầy/Cô. Vui lòng nhấn "Chỉnh sửa thông tin" và chọn khối lớp hợp lệ để tiếp tục.`);
       return;
@@ -211,7 +215,7 @@ export const AILessonPlanWorkflowView: React.FC<AILessonPlanWorkflowViewProps> =
       .filter(q => !existingIds.has(q.id))
       .map(q => ({
         question: q,
-        relevanceScore: 90,
+        relevanceScore: 0, // giáo viên tự chọn: không có điểm khớp
         matchReason: 'Thầy/Cô chủ động bổ sung từ Ngân hàng',
         selected: true
       }));
@@ -277,7 +281,7 @@ export const AILessonPlanWorkflowView: React.FC<AILessonPlanWorkflowViewProps> =
             ← Quay lại
           </button>
           <h2 className="text-base font-bold text-textPrimary">
-            AI tạo đề theo giáo án
+            Tạo đề theo giáo án
           </h2>
         </div>
 
@@ -466,7 +470,7 @@ export const AILessonPlanWorkflowView: React.FC<AILessonPlanWorkflowViewProps> =
               <div>
                 <h3 className="text-sm sm:text-base font-bold text-textPrimary flex items-center gap-2">
                   <Sparkles className="h-5 w-5 text-cyan-600" />
-                  <span>Kết quả AI Phân tích Sư phạm Giáo án (10 tiêu chí GDPT 2018)</span>
+                  <span>Thông tin trích xuất từ giáo án</span>
                 </h3>
                 <p className="text-xs text-textSecondary mt-0.5">
                   Thầy/Cô hãy kiểm tra lại các thông tin trích xuất trước khi hệ thống tiến hành tìm kiếm câu hỏi.
@@ -811,7 +815,7 @@ export const AILessonPlanWorkflowView: React.FC<AILessonPlanWorkflowViewProps> =
               className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-700 hover:to-teal-700 text-white text-xs sm:text-sm font-bold shadow-xs transition active:scale-95"
             >
               <Sparkles className="h-4 w-4" />
-              <span>AI tìm câu hỏi phù hợp trong Ngân hàng</span>
+              <span>Tìm câu hỏi phù hợp trong Ngân hàng</span>
             </button>
           </div>
         </div>
@@ -875,7 +879,7 @@ export const AILessonPlanWorkflowView: React.FC<AILessonPlanWorkflowViewProps> =
               <div className="rounded-2xl border border-border bg-surface p-12 text-center space-y-3">
                 <RefreshCw className="h-6 w-6 text-cyan-600 animate-spin mx-auto" />
                 <p className="text-xs text-textSecondary font-semibold">
-                  AI đang lọc CSDL, tính điểm tương đồng ngữ nghĩa và khớp ma trận đặc tả...
+                  Đang tìm câu hỏi trong ngân hàng theo chủ đề và ma trận...
                 </p>
               </div>
             ) : candidates.length === 0 ? (
@@ -952,7 +956,7 @@ export const AILessonPlanWorkflowView: React.FC<AILessonPlanWorkflowViewProps> =
                       <div className="flex items-center gap-2">
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-100 text-cyan-800 flex items-center gap-1">
                           <Sparkles className="h-3 w-3 text-cyan-600" />
-                          <span>Độ khớp: {cand.relevanceScore}%</span>
+                          <span>{cand.relevanceScore > 0 ? `Khớp từ khóa: ${cand.relevanceScore}%` : 'Tự chọn'}</span>
                         </span>
 
                         <button
@@ -969,7 +973,7 @@ export const AILessonPlanWorkflowView: React.FC<AILessonPlanWorkflowViewProps> =
                     {/* Lý do AI lựa chọn */}
                     <div className="text-[11px] text-cyan-800 bg-cyan-50/70 px-3 py-1.5 rounded-xl border border-cyan-100 flex items-center gap-2">
                       <Sparkles className="h-3.5 w-3.5 text-cyan-600 shrink-0" />
-                      <span><strong>Lý do AI chọn:</strong> {cand.matchReason}</span>
+                      <span><strong>Lý do chọn:</strong> {cand.matchReason}</span>
                     </div>
 
                     {/* Nội dung câu hỏi */}

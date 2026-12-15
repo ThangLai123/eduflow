@@ -14,7 +14,6 @@ interface AuthContextType {
   isConfigured: boolean;
   signUp: (email: string, password: string, fullName: string, schoolName?: string, subject?: string, educationLevel?: EducationLevel, captchaToken?: string | null) => Promise<{ error: string | null; success: boolean }>;
   signIn: (email: string, password: string, captchaToken?: string | null) => Promise<{ error: string | null; success: boolean }>;
-  signInAsDemo: (teacherName?: string, schoolName?: string, subject?: string, educationLevel?: EducationLevel) => Promise<{ error: string | null; success: boolean }>;
   signOut: () => Promise<void>;
   resetPassword: (email: string, captchaToken?: string | null) => Promise<{ error: string | null; success: boolean }>;
   changePassword: (newPassword: string) => Promise<{ error: string | null; success: boolean }>;
@@ -23,7 +22,8 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-const LOCAL_SESSION_KEY = 'eduflow_local_session';
+// Khóa phiên demo cục bộ của bản cũ: chỉ còn dùng để xóa dữ liệu sót lại, không khôi phục phiên giả.
+const LEGACY_LOCAL_SESSION_KEY = 'eduflow_local_session';
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
@@ -111,17 +111,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (isMounted) setLoading(false);
         });
       } else {
-        const localSaved = localStorage.getItem(LOCAL_SESSION_KEY);
-        if (localSaved) {
-          try {
-            const parsed = JSON.parse(localSaved);
-            if (parsed?.user) {
-              setUser(parsed.user);
-              setProfile(parsed.profile);
-            }
-          } catch {
-            localStorage.removeItem(LOCAL_SESSION_KEY);
-          }
+        try {
+          localStorage.removeItem(LEGACY_LOCAL_SESSION_KEY);
+        } catch {
+          // ignore
         }
         setLoading(false);
       }
@@ -236,49 +229,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Đăng nhập tài khoản Demo giáo viên (Trải nghiệm nhanh không cần chờ xác thực email)
-  const signInAsDemo = async (
-    teacherName: string = 'Thầy Nguyễn Văn An',
-    schoolName: string = 'THCS Chu Văn An',
-    subject: string = 'Toán học',
-    educationLevel: EducationLevel = 'lower_secondary'
-  ) => {
-    const demoUser = {
-      id: 'demo-teacher-001',
-      app_metadata: {},
-      user_metadata: { full_name: teacherName, school_name: schoolName, subject: subject, education_level: educationLevel },
-      aud: 'authenticated',
-      created_at: new Date().toISOString(),
-      email: 'giaovien.demo@eduflow.vn',
-      role: 'authenticated',
-    } as User;
-
-    const demoProfile: TeacherProfile = {
-      id: 'demo-teacher-001',
-      email: 'giaovien.demo@eduflow.vn',
-      full_name: teacherName,
-      school_name: schoolName,
-      subject: subject,
-      education_level: educationLevel,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-
-    try {
-      localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify({ user: demoUser, profile: demoProfile }));
-    } catch {
-      // ignore
-    }
-
-    setUser(demoUser);
-    setProfile(demoProfile);
-    return { error: null, success: true };
-  };
-
   // Đăng xuất
   const signOut = async () => {
     try {
-      localStorage.removeItem(LOCAL_SESSION_KEY);
+      localStorage.removeItem(LEGACY_LOCAL_SESSION_KEY);
       clearInMemoryBackupCache();
       await clearPwaCachesOnSignOut();
       if (supabase) {
@@ -318,7 +272,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Đổi mật khẩu cho tài khoản giáo viên đang đăng nhập
   const changePassword = async (newPassword: string) => {
-    if (!isConfigured || !supabase || !user || user.id === 'demo-teacher-001') {
+    if (!isConfigured || !supabase || !user) {
       return {
         error: 'Chức năng đổi mật khẩu chỉ áp dụng cho tài khoản giáo viên thật đã đăng nhập.',
         success: false,
@@ -341,16 +295,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Cập nhật thông tin hồ sơ giáo viên
   const updateProfile = async (updates: Partial<TeacherProfile>) => {
     if (!isConfigured || !supabase || !user) {
-      // Hỗ trợ cập nhật cho phiên Demo cục bộ
-      if (user?.id === 'demo-teacher-001') {
-        const updated = profile ? { ...profile, ...updates } : null;
-        setProfile(updated);
-        try {
-          localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify({ user, profile: updated }));
-        } catch {}
-        return { error: null, success: true };
-      }
-
       return {
         error: 'Chưa đăng nhập hoặc chưa cấu hình Supabase.',
         success: false,
@@ -408,7 +352,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isConfigured,
       signUp,
       signIn,
-      signInAsDemo,
       signOut,
       resetPassword,
       changePassword,
