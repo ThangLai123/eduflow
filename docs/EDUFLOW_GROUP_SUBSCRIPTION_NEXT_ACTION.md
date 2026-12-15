@@ -1,6 +1,6 @@
 # EduFlow V2 – Gói nhóm: việc chủ dự án cần thực hiện
 
-**Cập nhật 15/12/2026:** Migration 17, 18, 19 ĐÃ chạy trên Production qua SQL Editor; mọi kiểm tra trước/sau đều đạt (bản gộp 1 dòng `phase17_03`, `phase18_00/03`, `phase19_00/03`). Còn lại: Công việc 5 (deploy Edge Functions), Công việc 7–9.
+**Cập nhật 15/12/2026:** Migration 17, 18, 19 ĐÃ chạy trên Production qua SQL Editor; mọi kiểm tra trước/sau đều đạt (bản gộp 1 dòng `phase17_03`, `phase18_00/03`, `phase19_00/03`). Công việc 5 ĐÃ xong 15/12/2026: ai-teaching-assistant v12, payment-checkout v6, payment-status v5 (Supabase CLI 3.6.0, verify_jwt=false giữ nguyên; OPTIONS từ website = 200, gọi không đăng nhập bị từ chối đúng). `generate-exam` KHÔNG deploy: chưa từng có trên Production và website không gọi (endpoint V1 đã ngừng). Còn lại: Công việc 7–9.
 
 > Sau Migration 17: chạy Migration 18 (`docs/EDUFLOW_V2_PROMOTION_REFERRAL_AFFILIATE_REPORT.md`), rồi Migration 19 – thành viên & lời mời nhóm (`docs/EDUFLOW_GROUP_MEMBERSHIP_INVITATION_REPORT.md`, mục 13). Website sau khi push cần cả 3 migration để mục Nhóm của tôi hoạt động đầy đủ.
 
