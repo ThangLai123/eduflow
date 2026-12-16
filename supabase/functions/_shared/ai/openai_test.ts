@@ -51,10 +51,11 @@ Deno.test('official Responses request, strict JSON, masked photo and cost accoun
 
 Deno.test('model caps and uppercase Gemini schema compatibility', () => {
   const env = () => undefined;
-  assert(chooseOpenAiModel('analytics.commentary', {}, env) === 'gpt-6-luna');
-  assert(chooseOpenAiModel('lecture.generate', {}, env) === 'gpt-6.2-sol');
-  assert(chooseOpenAiModel('grading.read_score', { 'grading.read_score': 'gpt-6.2-sol' }, env) === null);
-  assert(chooseOpenAiModel('assessment.generate', { 'assessment.generate': 'gpt-6-luna' }, env) === 'gpt-6-luna');
+  assert(chooseOpenAiModel('analytics.commentary', {}, env, { 'analytics.commentary': ['gpt-6-luna'] }) === 'gpt-6-luna');
+  assert(chooseOpenAiModel('lecture.generate', {}, env, { 'lecture.generate': ['gpt-6.2-sol'] }) === 'gpt-6.2-sol');
+  assert(chooseOpenAiModel('grading.read_score', { 'grading.read_score': 'gpt-6.2-sol' }, env, { 'grading.read_score': ['gpt-6.2-sol'] }) === null);
+  assert(chooseOpenAiModel('assessment.generate', { 'assessment.generate': 'gpt-6-luna' }, env, { 'assessment.generate': ['gpt-6-luna'] }) === 'gpt-6-luna');
+  assert(chooseOpenAiModel('lecture.generate', {}, env, {}) === null);
   const schema = strictSchema({ type: 'OBJECT', properties: { answer: { type: 'STRING' }, options: {
     type: 'ARRAY', items: { type: 'STRING' },
   } }, required: ['answer'] });

@@ -1,8 +1,8 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import {
   asObject, callOpenAi, checkOpenAiModels, chooseOpenAiModel, estimateMaxMicrousd, getAllowedRoutes, integer,
-  list, object, OpenAiError, openAiMessage, OPENAI_TASKS, text,
-  type OpenAiRequest, type OpenAiTask,
+  isOpenAiModel, list, object, OpenAiError, openAiMessage, OPENAI_TASKS, text,
+  type ApprovedRoutes, type OpenAiRequest, type OpenAiTask,
 } from '../_shared/ai/openai.ts';
 import { mapQuotaDenial } from '../_shared/quota/quotaReasons.ts';
 
@@ -18,16 +18,26 @@ const limits = () => ({
 });
 
 export async function getOpenAiRoutes(db: SupabaseClient) {
-  const { data, error } = await db.from('ai_model_routes').select('task, model');
-  if (error) throw new OpenAiError('AI_NOT_CONFIGURED', 503);
-  return Object.fromEntries((data || []).map(({ task, model }) => [task, model]));
+  const [routes, approvals] = await Promise.all([
+    db.from('ai_model_routes').select('task, model'),
+    db.from('ai_approved_model_routes').select('task, model'),
+  ]);
+  if (routes.error || approvals.error) throw new OpenAiError('AI_NOT_CONFIGURED', 503);
+  const approved: ApprovedRoutes = {};
+  for (const { task, model } of approvals.data ?? []) {
+    if (typeof task === 'string' && Object.hasOwn(OPENAI_TASKS, task) && isOpenAiModel(model)) {
+      (approved[task as OpenAiTask] ??= []).push(model);
+    }
+  }
+  return { routes: Object.fromEntries((routes.data ?? []).map(({ task, model }) => [task, model])), approved };
 }
 
 export async function resolveOpenAiRequest(db: SupabaseClient, task: OpenAiTask) {
   const apiKey = aiEnv('OPENAI_API_KEY')?.trim();
   const { daily, monthly } = limits();
   if (!apiKey || !daily || !monthly) throw new OpenAiError('AI_NOT_CONFIGURED', 503);
-  const model = chooseOpenAiModel(task, await getOpenAiRoutes(db), aiEnv);
+  const { routes, approved } = await getOpenAiRoutes(db);
+  const model = chooseOpenAiModel(task, routes, aiEnv, approved);
   if (!model) throw new OpenAiError('AI_PROVIDER_MODEL', 503);
   return { apiKey, model };
 }
@@ -49,10 +59,10 @@ export async function replyWithAiStatus(caller: SupabaseClient, admin: SupabaseC
   const { data: allowed, error } = await caller.rpc('is_admin');
   if (error || allowed !== true) return reply(403, { success: false, errorCode: 'ADMIN_REQUIRED' });
   try {
-    const routes = await getOpenAiRoutes(admin);
+    const { routes, approved } = await getOpenAiRoutes(admin);
     const apiKey = aiEnv('OPENAI_API_KEY')?.trim() ?? '';
-    const modelOptions = getAllowedRoutes(aiEnv);
-    const effective = Object.keys(OPENAI_TASKS).map((task) => chooseOpenAiModel(task as OpenAiTask, routes, aiEnv));
+    const modelOptions = getAllowedRoutes(aiEnv, approved);
+    const effective = Object.keys(OPENAI_TASKS).map((task) => chooseOpenAiModel(task as OpenAiTask, routes, aiEnv, approved));
     const connected = checkModels && apiKey
       ? !effective.includes(null) && await checkOpenAiModels(apiKey, effective.filter((model) => model !== null))
       : null;

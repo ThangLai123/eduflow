@@ -25,6 +25,26 @@ export const periodSchema = object({
   }),
 });
 
+export function compactPeriodSchedule(periodCount: number, minutes: number): number[] {
+  const warmup = Math.round(minutes / 9);
+  const formation = Math.round(minutes * 0.4);
+  const practice = Math.round(minutes / 3);
+  const application = minutes - warmup - formation - practice;
+  return Array.from({ length: periodCount }, () => [warmup, formation, practice, application]).flat();
+}
+
+export function periodSchedulePrompt(schedule: number[]): string {
+  return '\nDùng đúng bốn hoạt động cho mỗi tiết theo thứ tự Khởi động, Hình thành kiến thức, Luyện tập, Vận dụng. ' +
+    'Giá trị durationMinutes bắt buộc cho từng hoạt động theo thứ tự là: ' + schedule.join(', ') +
+    '. Giữ nguyên cả số lượng hoạt động và từng thời lượng.';
+}
+
+export function matchesPeriodSchedule(raw: unknown, schedule: number[]): boolean {
+  const activities = asObject(raw).activities;
+  return Array.isArray(activities) && activities.length === schedule.length &&
+    activities.every((item, index) => asObject(item).durationMinutes === schedule[index]);
+}
+
 export const weeklySchema = (periods: number) => object({
   curriculumNotice: text, missingSourceInfo: texts, weeklyObjectives: texts,
   weeklyPeriods: list(object({

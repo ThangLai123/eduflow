@@ -2,6 +2,8 @@
 
 Ngày rà soát 16/12/2026, giờ Việt Nam. Mã Website và Edge Function được chuẩn bị trong **eduflow-web**, Admin được cập nhật trong **eduflow-bank-admin**. Điểm kiểm tra Production là Supabase **EduFlow `xjwzlynfkjnzuwuwgvgt`** và Website **eduflow-edu-vn.vercel.app**.
 
+Cập nhật sau khi cấu hình secret và duyệt ngân sách kiểm thử có trong [báo cáo nghiệm thu OpenAI thực tế](EDUFLOW_OPENAI_UAT_REPORT.md). Số liệu bên dưới là ảnh chụp tại checkpoint tích hợp.
+
 **Trạng thái chuyển đổi Production: BLOCKED.** Tại thời điểm kiểm tra, dự án có secret Gemini và chưa có `OPENAI_API_KEY`. Ngân sách kiểm thử và ngưỡng chi phí vận hành vẫn cần chủ dự án duyệt. Production đang chạy `ai-teaching-assistant` v12. Lịch sử giá, chính sách mở bán và quota được xác nhận bằng truy vấn chỉ đọc. Migration 21, Edge Function mới và Website mới đang ở workspace cục bộ.
 
 ## Kiểm toán tích hợp

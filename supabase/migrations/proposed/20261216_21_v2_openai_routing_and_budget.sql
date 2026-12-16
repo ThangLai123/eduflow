@@ -2,15 +2,26 @@ BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 -- Keep AI routing private and independent from public commercial settings.
+CREATE TABLE public.ai_approved_model_routes (
+  task text NOT NULL,
+  model text NOT NULL CHECK (model IN ('gpt-6-luna','gpt-6.1-terra','gpt-6.2-sol')),
+  approval_reference text NOT NULL CHECK (length(btrim(approval_reference)) >= 5),
+  approved_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (task, model)
+);
+ALTER TABLE public.ai_approved_model_routes ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.ai_approved_model_routes FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT ON public.ai_approved_model_routes TO service_role;
+
 CREATE TABLE public.ai_model_routes (
   task text PRIMARY KEY,
   model text NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  CONSTRAINT ai_route_approved FOREIGN KEY (task, model) REFERENCES public.ai_approved_model_routes(task, model),
   CONSTRAINT ai_route_allowed CHECK (
     CASE
-      WHEN task = 'analytics.commentary' THEN model IN ('gpt-6-luna')
-      WHEN task IN ('grading.read_score','lesson_plan.generate_period','lesson_plan.generate_weekly',
+      WHEN task IN ('analytics.commentary','grading.read_score','lesson_plan.generate_period','lesson_plan.generate_weekly',
         'quick_questions.generate','quick_questions.regenerate_one','assessment.regenerate_question')
         THEN model IN ('gpt-6-luna','gpt-6.1-terra')
       WHEN task IN ('lecture.generate','assessment.generate','assessment.review_answer')

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { asUser, buildDb } from './harness.mjs';
 
@@ -74,6 +75,9 @@ try {
     ['lecture.generate','gpt-6-luna','Kiểm thử quyền']), /ADMIN_REQUIRED/);
   await assert.rejects(asUser(db, admin, 'SELECT public.admin_update_ai_model_route($1,$2,$3)',
     ['analytics.commentary','gpt-6.2-sol','Kiểm thử chính sách giá']), /ai_route_allowed/);
+  await assert.rejects(asUser(db, admin, 'SELECT public.admin_update_ai_model_route($1,$2,$3)',
+    ['lecture.generate','gpt-6.1-terra','Kiểm thử model chưa duyệt']), /ai_route_approved/);
+  await db.exec("INSERT INTO public.ai_approved_model_routes(task,model,approval_reference) VALUES ('lecture.generate','gpt-6.1-terra','Local fixture only')");
   await asUser(db, admin, 'SELECT public.admin_update_ai_model_route($1,$2,$3)',
     ['lecture.generate','gpt-6.1-terra','Kiểm thử tuyến chi phí thấp hơn']);
   await assert.rejects(asUser(db, outsider, 'SELECT * FROM public.ai_model_routes'), /permission denied/);
@@ -87,6 +91,21 @@ try {
   const logged = await db.query("SELECT count(*)::int AS n FROM public.admin_activity_logs WHERE action='update_ai_model'");
   assert.equal(logged.rows[0].n, 1);
   console.log('Admin permissions, model ceilings, audit and exact aggregation verified.');
+
+  await db.exec(readFileSync(new URL('../openai-uat/ledger.sql', import.meta.url), 'utf8'));
+  const uatHold = async (key, amount) =>
+    (await service('SELECT public.eduflow_oa_uat_hold($1,$2) AS ok', [key, amount])).rows[0].ok;
+  const uatComplete = async (key, cost) =>
+    (await service('SELECT public.eduflow_oa_uat_complete($1,$2,$3) AS ok', [key, cost, { control: 'local' }])).rows[0].ok;
+  await assert.rejects(asUser(db, outsider, 'SELECT public.eduflow_oa_uat_hold($1,$2)', ['no-auth', 1]), /permission denied/);
+  assert.equal(await uatHold('first', 1_800_000), true);
+  assert.equal(await uatHold('first', 10), false);
+  assert.equal(await uatHold('over-cap', 200_001), false);
+  assert.equal(await uatComplete('first', 200_000), true);
+  assert.equal(await uatHold('timeout', 1_800_000), true);
+  assert.equal(await uatComplete('timeout', null), true);
+  assert.equal(await uatHold('after-unknown-failure', 1), false);
+  console.log('Independent UAT ceiling, single-use holds and uncertain spend verified without provider calls.');
 } finally {
   await db.close();
 }

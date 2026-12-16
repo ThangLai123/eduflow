@@ -1,0 +1,85 @@
+﻿plan,months,units,revenue,task,model,unitMicrousd,observedFullQuotaVnd,stressOneAttemptVnd,stressTwoAttemptsVnd
+"BASIC cá nhân",1,40,99000,"period","gpt-6-luna",1740,1768,7393,14786
+"BASIC cá nhân",1,40,99000,"weekly","gpt-6-luna",1075,1092,8434,16867
+"BASIC cá nhân",1,40,99000,"ocr","gpt-6-luna",71,72,5308,10615
+"BASIC cá nhân",1,40,99000,"commentary","gpt-6.1-terra",916,931,46531,93062
+"BASIC cá nhân",3,120,199000,"period","gpt-6-luna",1740,5304,22180,44359
+"BASIC cá nhân",3,120,199000,"weekly","gpt-6-luna",1075,3277,25301,50602
+"BASIC cá nhân",3,120,199000,"ocr","gpt-6-luna",71,216,15923,31846
+"BASIC cá nhân",3,120,199000,"commentary","gpt-6.1-terra",916,2792,139592,279185
+"BASIC cá nhân",12,480,699000,"period","gpt-6-luna",1740,21214,88719,177437
+"BASIC cá nhân",12,480,699000,"weekly","gpt-6-luna",1075,13106,101203,202407
+"BASIC cá nhân",12,480,699000,"ocr","gpt-6-luna",71,866,63691,127382
+"BASIC cá nhân",12,480,699000,"commentary","gpt-6.1-terra",916,11168,558369,1116738
+"PLUS cá nhân",1,180,199000,"period","gpt-6-luna",1740,7955,33270,66539
+"PLUS cá nhân",1,180,199000,"weekly","gpt-6-luna",1075,4915,37951,75903
+"PLUS cá nhân",1,180,199000,"lecture","gpt-6.1-terra",12544,57351,332695,665391
+"PLUS cá nhân",1,180,199000,"quiz","gpt-6-luna",653,2986,33270,66539
+"PLUS cá nhân",1,180,199000,"hybrid","gpt-6.1-terra",2400,10973,332695,665391
+"PLUS cá nhân",1,180,199000,"ocr","gpt-6-luna",71,325,23884,47768
+"PLUS cá nhân",1,180,199000,"commentary","gpt-6.1-terra",916,4188,209388,418777
+"PLUS cá nhân",1,180,199000,"quiz_replace","gpt-6-luna",120,549,22736,45471
+"PLUS cá nhân",1,180,199000,"exam_replace","gpt-6.1-terra",1242,5678,227356,454713
+"PLUS cá nhân",1,180,199000,"answer_review","gpt-6.1-terra",614,2807,227356,454713
+"PLUS cá nhân",3,540,399000,"period","gpt-6-luna",1740,23866,99809,199617
+"PLUS cá nhân",3,540,399000,"weekly","gpt-6-luna",1075,14745,113854,227708
+"PLUS cá nhân",3,540,399000,"lecture","gpt-6.1-terra",12544,172054,998086,1996172
+"PLUS cá nhân",3,540,399000,"quiz","gpt-6-luna",653,8957,99809,199617
+"PLUS cá nhân",3,540,399000,"hybrid","gpt-6.1-terra",2400,32918,998086,1996172
+"PLUS cá nhân",3,540,399000,"ocr","gpt-6-luna",71,974,71652,143305
+"PLUS cá nhân",3,540,399000,"commentary","gpt-6.1-terra",916,12564,628165,1256331
+"PLUS cá nhân",3,540,399000,"quiz_replace","gpt-6-luna",120,1646,68207,136414
+"PLUS cá nhân",3,540,399000,"exam_replace","gpt-6.1-terra",1242,17035,682069,1364138
+"PLUS cá nhân",3,540,399000,"answer_review","gpt-6.1-terra",614,8422,682069,1364138
+"PLUS cá nhân",12,2160,1399000,"period","gpt-6-luna",1740,95463,399234,798469
+"PLUS cá nhân",12,2160,1399000,"weekly","gpt-6-luna",1075,58979,455415,910830
+"PLUS cá nhân",12,2160,1399000,"lecture","gpt-6.1-terra",12544,688214,3992344,7984687
+"PLUS cá nhân",12,2160,1399000,"quiz","gpt-6-luna",653,35826,399234,798469
+"PLUS cá nhân",12,2160,1399000,"hybrid","gpt-6.1-terra",2400,131674,3992344,7984687
+"PLUS cá nhân",12,2160,1399000,"ocr","gpt-6-luna",71,3895,286610,573219
+"PLUS cá nhân",12,2160,1399000,"commentary","gpt-6.1-terra",916,50255,2512661,5025323
+"PLUS cá nhân",12,2160,1399000,"quiz_replace","gpt-6-luna",120,6584,272828,545655
+"PLUS cá nhân",12,2160,1399000,"exam_replace","gpt-6.1-terra",1242,68141,2728277,5456554
+"PLUS cá nhân",12,2160,1399000,"answer_review","gpt-6.1-terra",614,33686,2728277,5456554
+"BASIC nhóm",1,80,139000,"period","gpt-6-luna",1740,3536,14786,29573
+"BASIC nhóm",1,80,139000,"weekly","gpt-6-luna",1075,2184,16867,33734
+"BASIC nhóm",1,80,139000,"ocr","gpt-6-luna",71,144,10615,21230
+"BASIC nhóm",1,80,139000,"commentary","gpt-6.1-terra",916,1861,93062,186123
+"BASIC nhóm",3,240,329000,"period","gpt-6-luna",1740,10607,44359,88719
+"BASIC nhóm",3,240,329000,"weekly","gpt-6-luna",1075,6553,50602,101203
+"BASIC nhóm",3,240,329000,"ocr","gpt-6-luna",71,433,31846,63691
+"BASIC nhóm",3,240,329000,"commentary","gpt-6.1-terra",916,5584,279185,558369
+"BASIC nhóm",12,960,1099000,"period","gpt-6-luna",1740,42428,177437,354875
+"BASIC nhóm",12,960,1099000,"weekly","gpt-6-luna",1075,26213,202407,404813
+"BASIC nhóm",12,960,1099000,"ocr","gpt-6-luna",71,1731,127382,254764
+"BASIC nhóm",12,960,1099000,"commentary","gpt-6.1-terra",916,22336,1116738,2233477
+"PLUS nhóm",1,300,249000,"period","gpt-6-luna",1740,13259,55449,110898
+"PLUS nhóm",1,300,249000,"weekly","gpt-6-luna",1075,8192,63252,126504
+"PLUS nhóm",1,300,249000,"lecture","gpt-6.1-terra",12544,95585,554492,1108984
+"PLUS nhóm",1,300,249000,"quiz","gpt-6-luna",653,4976,55449,110898
+"PLUS nhóm",1,300,249000,"hybrid","gpt-6.1-terra",2400,18288,554492,1108984
+"PLUS nhóm",1,300,249000,"ocr","gpt-6-luna",71,541,39807,79614
+"PLUS nhóm",1,300,249000,"commentary","gpt-6.1-terra",916,6980,348981,697962
+"PLUS nhóm",1,300,249000,"quiz_replace","gpt-6-luna",120,914,37893,75785
+"PLUS nhóm",1,300,249000,"exam_replace","gpt-6.1-terra",1242,9464,378927,757855
+"PLUS nhóm",1,300,249000,"answer_review","gpt-6.1-terra",614,4679,378927,757855
+"PLUS nhóm",3,900,599000,"period","gpt-6-luna",1740,39776,166348,332695
+"PLUS nhóm",3,900,599000,"weekly","gpt-6-luna",1075,24575,189756,379513
+"PLUS nhóm",3,900,599000,"lecture","gpt-6.1-terra",12544,286756,1663476,3326953
+"PLUS nhóm",3,900,599000,"quiz","gpt-6-luna",653,14928,166348,332695
+"PLUS nhóm",3,900,599000,"hybrid","gpt-6.1-terra",2400,54864,1663476,3326953
+"PLUS nhóm",3,900,599000,"ocr","gpt-6-luna",71,1623,119421,238841
+"PLUS nhóm",3,900,599000,"commentary","gpt-6.1-terra",916,20940,1046942,2093885
+"PLUS nhóm",3,900,599000,"quiz_replace","gpt-6-luna",120,2743,113678,227356
+"PLUS nhóm",3,900,599000,"exam_replace","gpt-6.1-terra",1242,28392,1136782,2273564
+"PLUS nhóm",3,900,599000,"answer_review","gpt-6.1-terra",614,14036,1136782,2273564
+"PLUS nhóm",12,3600,1999000,"period","gpt-6-luna",1740,159106,665391,1330781
+"PLUS nhóm",12,3600,1999000,"weekly","gpt-6-luna",1075,98298,759025,1518050
+"PLUS nhóm",12,3600,1999000,"lecture","gpt-6.1-terra",12544,1147023,6653906,13307812
+"PLUS nhóm",12,3600,1999000,"quiz","gpt-6-luna",653,59710,665391,1330781
+"PLUS nhóm",12,3600,1999000,"hybrid","gpt-6.1-terra",2400,219456,6653906,13307812
+"PLUS nhóm",12,3600,1999000,"ocr","gpt-6-luna",71,6492,477683,955365
+"PLUS nhóm",12,3600,1999000,"commentary","gpt-6.1-terra",916,83759,4187769,8375538
+"PLUS nhóm",12,3600,1999000,"quiz_replace","gpt-6-luna",120,10973,454713,909426
+"PLUS nhóm",12,3600,1999000,"exam_replace","gpt-6.1-terra",1242,113568,4547128,9094257
+"PLUS nhóm",12,3600,1999000,"answer_review","gpt-6.1-terra",614,56144,4547128,9094257

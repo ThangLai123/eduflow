@@ -94,11 +94,14 @@ import {
   extractJsonObjectText,
   resolveGeminiModel,
 } from './geminiConfig.ts';
-import { OpenAiError, openAiMessage, OPENAI_TASKS, type OpenAiTask } from '../_shared/ai/openai.ts';
+import { applyCompactOpenAiOutput, OpenAiError, openAiMessage, OPENAI_TASKS, type OpenAiTask } from '../_shared/ai/openai.ts';
 import {
   auxiliaryFeatures, replyWithAiStatus, resolveOpenAiRequest, runAuxiliaryTask, runBudgetedOpenAi, selectedProvider,
 } from './openAiTasks.ts';
-import { expectedWeeklyDurations, lectureFits, lectureSchema, periodFits, periodSchema, weeklyFits, weeklySchema } from './tasks/teachingSchemas.ts';
+import {
+  compactPeriodSchedule, expectedWeeklyDurations, lectureFits, lectureSchema, matchesPeriodSchedule,
+  periodFits, periodSchedulePrompt, periodSchema, weeklyFits, weeklySchema,
+} from './tasks/teachingSchemas.ts';
 
 const FEATURE_CODE_PERIOD_LESSON_PLAN = 'lesson_plan.create_period';
 const FEATURE_CODE_WEEKLY_LESSON_PLAN = 'lesson_plan.create_weekly';
@@ -897,6 +900,7 @@ serve(async (req) => {
   let inputTokens = 0;
   let outputTokens = 0;
   let finishReason = '';
+  let requiredPeriodSchedule: number[] | null = null;
 
   try {
     if (openAi) {
@@ -909,10 +913,19 @@ serve(async (req) => {
       if (lectureInput) compactPrompt += '\nTổng số phút mở đầu, tất cả phần kiến thức và kết bài phải bằng ' + lectureInput.durationMinutes + '.';
       const limit = OPENAI_TASKS[openAiTask].output;
       const questionCount = quickQuestionsInput?.questionCount ?? assessmentAiQuestionCount;
+      const maxOutputTokens = questionCount > 0 ? Math.min(limit, 1400 + questionCount * 240) : limit;
+      const timeoutMs = isQuickQuestionRegenTask || isAssessmentRegenTask ? 25_000 : 60_000;
+      const compactAllowed = (lessonInput && lessonInput.periodCount <= 2 && Number.isInteger(lessonInput.periodDurationMinutes)) ||
+        (lectureInput && lectureInput.durationMinutes <= 45);
+      const useCompact = compactAllowed && Deno.env.get('OPENAI_COMPACT_TASKS')?.split(',').map((task) => task.trim()).includes(taskType);
+      if (useCompact && lessonInput) {
+        requiredPeriodSchedule = compactPeriodSchedule(lessonInput.periodCount, lessonInput.periodDurationMinutes);
+        compactPrompt += periodSchedulePrompt(requiredPeriodSchedule);
+      }
+      const settings = useCompact ? applyCompactOpenAiOutput(openAiTask, compactPrompt, maxOutputTokens, timeoutMs)
+        : { prompt: compactPrompt, maxOutputTokens, timeoutMs };
       const output = await runBudgetedOpenAi(adminClient, authUserId, {
-        ...openAi, task: openAiTask, prompt: compactPrompt, schema, requestId, signal: req.signal,
-        maxOutputTokens: questionCount > 0 ? Math.min(limit, 1400 + questionCount * 240) : limit,
-        timeoutMs: isQuickQuestionRegenTask || isAssessmentRegenTask ? 25_000 : 60_000,
+        ...openAi, ...settings, task: openAiTask, schema, requestId, signal: req.signal,
       });
       structuredOutput = output.parsed;
       aiText = output.text;
@@ -1012,7 +1025,8 @@ serve(async (req) => {
       const parsedAi = openAi ? structuredOutput : JSON.parse(cleaned);
       if (isPeriodTask) {
         const lesson = lessonInput!;
-        const norm = !openAi || periodFits(parsedAi, lesson.periodCount * lesson.periodDurationMinutes)
+        const norm = !openAi || (periodFits(parsedAi, lesson.periodCount * lesson.periodDurationMinutes) &&
+          (!requiredPeriodSchedule || matchesPeriodSchedule(parsedAi, requiredPeriodSchedule)))
           ? normalizeAiJson(parsedAi, lesson) : null;
         normalizedContent = norm ? { ...norm, postLessonReflection: '' } : null;
         if (!normalizedContent) {

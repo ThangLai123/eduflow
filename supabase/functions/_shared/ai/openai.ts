@@ -13,7 +13,7 @@ type ReadEnv = (key: string) => string | undefined;
 
 export const OPENAI_TASKS = {
   'grading.read_score': { tier: 'STANDARD', output: 400 },
-  'analytics.commentary': { tier: 'FAST', output: 750 },
+  'analytics.commentary': { tier: 'FAST', ceiling: 'STANDARD', output: 750 },
   'lesson_plan.generate_period': { tier: 'STANDARD', output: 6144 },
   'lesson_plan.generate_weekly': { tier: 'STANDARD', output: 8192 },
   'lecture.generate': { tier: 'ADVANCED', output: 6144 },
@@ -24,25 +24,40 @@ export const OPENAI_TASKS = {
   'assessment.review_answer': { tier: 'ADVANCED', output: 1536 },
 } as const;
 export type OpenAiTask = keyof typeof OPENAI_TASKS;
+export type ApprovedRoutes = Partial<Record<OpenAiTask, OpenAiModel[]>>;
+
+const compactLimits: Partial<Record<OpenAiTask, number>> = {
+  'lesson_plan.generate_period': 3900, 'lecture.generate': 3000,
+};
+
+export function applyCompactOpenAiOutput(task: OpenAiTask, prompt: string, maxOutputTokens: number, timeoutMs: number) {
+  const limit = compactLimits[task];
+  if (!limit) return { prompt, maxOutputTokens, timeoutMs };
+  return {
+    prompt: prompt + '\nƯu tiên câu ngắn. Mỗi trường văn bản dùng tối đa hai câu súc tích. Tránh lặp nguyên văn cùng một ý. Giữ đầy đủ các mục bắt buộc và lời giải có thể kiểm tra.',
+    maxOutputTokens: Math.min(limit, maxOutputTokens),
+    timeoutMs: Math.min(timeoutMs, 58_000),
+  };
+}
 
 const defaults = { FAST: 'gpt-6-luna', STANDARD: 'gpt-6.1-terra', ADVANCED: 'gpt-6.2-sol' } as const;
 const models = Object.keys(OPENAI_MODELS) as OpenAiModel[];
 export const isOpenAiModel = (value: unknown): value is OpenAiModel =>
   typeof value === 'string' && Object.hasOwn(OPENAI_MODELS, value);
 
-export function getAllowedRoutes(env: ReadEnv) {
+export function getAllowedRoutes(env: ReadEnv, approved: ApprovedRoutes) {
   return Object.fromEntries(Object.entries(OPENAI_TASKS).map(([task, policy]) => {
-    const ceiling = defaults[policy.tier];
-    const allowed = models.filter((model) => OPENAI_MODELS[model].output <= OPENAI_MODELS[ceiling].output);
-    const requested = env('OPENAI_MODEL_' + policy.tier)?.trim() || ceiling;
+    const ceiling = defaults['ceiling' in policy ? policy.ceiling : policy.tier];
+    const allowed = models.filter((model) => OPENAI_MODELS[model].output <= OPENAI_MODELS[ceiling].output &&
+      approved[task as OpenAiTask]?.includes(model));
+    const requested = env('OPENAI_MODEL_' + policy.tier)?.trim() || defaults[policy.tier];
     return [task, { allowed, defaultModel: allowed.find((model) => model === requested) ?? null }];
   })) as Record<OpenAiTask, { allowed: OpenAiModel[]; defaultModel: OpenAiModel | null }>;
 }
 
-export function chooseOpenAiModel(task: OpenAiTask, routes: unknown, env: ReadEnv): OpenAiModel | null {
-  const route = getAllowedRoutes(env)[task];
+export function chooseOpenAiModel(task: OpenAiTask, routes: unknown, env: ReadEnv, approved: ApprovedRoutes): OpenAiModel | null {
+  const route = getAllowedRoutes(env, approved)[task];
   const selected = asObject(routes)[task];
-  if (!route.defaultModel) return null;
   if (selected === undefined) return route.defaultModel;
   return isOpenAiModel(selected) && route.allowed.includes(selected) ? selected : null;
 }
@@ -119,6 +134,7 @@ export interface OpenAiRequest {
   image?: string;
   maxOutputTokens: number;
   timeoutMs: number;
+  maxRetries?: 0 | 1;
   signal?: AbortSignal;
   onTextDelta?: (delta: string) => void;
 }
@@ -133,13 +149,13 @@ function redactCredentials(prompt: string): string {
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[REDACTED]');
 }
 
-export function estimateMaxMicrousd(request: Pick<OpenAiRequest, 'model' | 'prompt' | 'image' | 'schema' | 'maxOutputTokens'>): number {
-  const bytes = new TextEncoder().encode(instructions + request.prompt + JSON.stringify(request.schema || {})).byteLength;
+export function estimateMaxMicrousd(request: Pick<OpenAiRequest, 'model' | 'prompt' | 'image' | 'schema' | 'maxOutputTokens' | 'maxRetries'>): number {
+  const schema = request.schema ? strictSchema(request.schema) : {};
+  const bytes = new TextEncoder().encode(instructions + request.prompt + JSON.stringify(schema)).byteLength;
   if (bytes > MAX_INPUT_BYTES) throw new OpenAiError('AI_INPUT_TOO_LARGE', 413);
   const rates = OPENAI_MODELS[request.model];
   const maxInput = bytes + 2048 + (request.image ? 8192 : 0);
-  // Two attempts, including a potentially billed transient error.
-  return Math.ceil((maxInput * rates.input + request.maxOutputTokens * rates.output) * 2);
+  return Math.ceil((maxInput * rates.input + request.maxOutputTokens * rates.output) * (1 + (request.maxRetries ?? 1)));
 }
 
 function tokens(value: unknown): number {
@@ -155,6 +171,7 @@ function measure(result: Record<string, unknown>, model: OpenAiModel, providerId
   const rates = OPENAI_MODELS[model];
   return {
     provider: 'openai', model_name: model, provider_request_id: providerId,
+    resolved_model_name: typeof result.model === 'string' ? result.model : null,
     provider_response_id: typeof result.id === 'string' ? result.id : null,
     input_tokens: input, cached_input_tokens: cached, output_tokens: output, reasoning_tokens: reasoning,
     estimated_cost_microusd: result.usage ? Math.ceil((input - cached) * rates.input + cached * rates.cached + output * rates.output) : null,
@@ -254,7 +271,7 @@ export async function callOpenAi(request: OpenAiRequest, fetcher = fetch) {
         const retryAfter = res.headers.get('retry-after');
         const wait = retryAfter === null ? 350 * 2 ** retries : Number.isFinite(Number(retryAfter))
           ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
-        if ((res.status === 429 || res.status >= 500) && !retries && !request.onTextDelta &&
+        if ((res.status === 429 || res.status >= 500) && retries < (request.maxRetries ?? 1) && !request.onTextDelta &&
           Number.isFinite(wait) && wait <= 2500 && performance.now() - start + Math.max(0, wait) + 2000 < request.timeoutMs) {
           await new Promise<void>((resolve, reject) => {
             signal.throwIfAborted();
@@ -273,17 +290,23 @@ export async function callOpenAi(request: OpenAiRequest, fetcher = fetch) {
         });
       }
       if (out.status === 'incomplete') throw new OpenAiError('AI_INCOMPLETE_OUTPUT', 502, meta);
-      if (out.status !== 'completed') throw new OpenAiError('AI_INVALID_OUTPUT', 502, meta);
+      if (out.status !== 'completed') {
+        throw new OpenAiError('AI_INVALID_OUTPUT', 502, { ...meta, validation_stage: 'response_not_completed' });
+      }
       const parts = (Array.isArray(out.output) ? out.output : []).filter((item) => item?.type === 'message')
         .flatMap((item) => Array.isArray(item.content) ? item.content : []);
       if (parts.some((part) => part?.type === 'refusal')) throw new OpenAiError('AI_REFUSAL', 422, meta);
       const output = parts.filter((part) => part?.type === 'output_text' && typeof part.text === 'string')
         .map((part) => part.text).join('').trim();
-      if (!output) throw new OpenAiError('AI_INVALID_OUTPUT', 502, meta);
+      if (!output) throw new OpenAiError('AI_INVALID_OUTPUT', 502, { ...meta, validation_stage: 'empty_output' });
       let parsed: unknown;
       if (schema) {
-        try { parsed = JSON.parse(output); } catch { throw new OpenAiError('AI_INVALID_OUTPUT', 502, meta); }
-        if (!matchesSchema(parsed, schema)) throw new OpenAiError('AI_INVALID_OUTPUT', 502, meta);
+        try { parsed = JSON.parse(output); } catch {
+          throw new OpenAiError('AI_INVALID_OUTPUT', 502, { ...meta, validation_stage: 'invalid_json' });
+        }
+        if (!matchesSchema(parsed, schema)) {
+          throw new OpenAiError('AI_INVALID_OUTPUT', 502, { ...meta, validation_stage: 'schema_mismatch' });
+        }
       }
       return { text: output, parsed, metadata: meta };
     }
