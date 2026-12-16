@@ -13,7 +13,7 @@ import {
   convertBankQuestionToExamSnapshot
 } from './sharedQuestionBankService';
 import { calculateDiscreteQuestionCounts } from '../utils/discreteQuestionCalculator';
-import { generateMatrixFromQuestions } from './geminiExamService';
+import { generateMatrixFromQuestions } from './examMatrixService';
 import { isGradeInEducationLevel } from '../utils/educationLevelHelper';
 import { isMatchingSubject } from '../utils/subjectHelper';
 

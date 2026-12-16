@@ -10,7 +10,8 @@ const INTERNAL_LEAK_PATTERNS = [
   /^\s*[\[{][\s\S]*[\]}]\s*$/,
   /\b(stack|TypeError|SyntaxError|ReferenceError|PostgrestError|EdgeFunction)\b/i,
   /\b(ai_usage|teacher_materials|user_subscriptions|payment_orders|service_role)\b/i,
-  /https?:\/\/generativelanguage\.googleapis\.com/i,
+  /https?:\/\/(?:generativelanguage\.googleapis\.com|api\.openai\.com)/i,
+  /\bsk-(?:proj-)?[A-Za-z0-9_-]{12,}\b/,
 ];
 
 const FALLBACK_MESSAGES: Record<string, string> = {
@@ -24,6 +25,10 @@ const FALLBACK_MESSAGES: Record<string, string> = {
   AI_TIMEOUT: 'Hệ thống AI phản hồi quá thời gian chờ. Vui lòng thử lại sau ít phút.',
   AI_INVALID_OUTPUT: 'Hệ thống AI trả về dữ liệu chưa đúng cấu trúc mong muốn. Vui lòng thử lại.',
   AI_PROVIDER_ERROR: 'Dịch vụ AI tạm thời gián đoạn. Vui lòng thử lại sau ít phút.',
+  AI_PROVIDER_BUDGET: 'Dịch vụ AI đã chạm giới hạn ngân sách.',
+  AI_RATE_LIMIT: 'Máy chủ AI đang bận. Vui lòng thử lại sau.',
+  AI_INCOMPLETE_OUTPUT: 'AI chưa hoàn thành nội dung. Hãy thử yêu cầu ngắn hơn.',
+  AI_REFUSAL: 'AI không thể xử lý nội dung đã gửi.',
   DUPLICATE_REQUEST_IN_PROGRESS: 'Yêu cầu trước đó đang được xử lý. Vui lòng đợi hoàn tất.',
   IDEMPOTENCY_CONFLICT: 'Yêu cầu có mã trùng với một tác vụ trước đó. Vui lòng bấm tạo mới lại.',
   PREVIOUS_ATTEMPT_FAILED: 'Lần tạo trước chưa thành công. Vui lòng thử tạo lại với yêu cầu mới.',

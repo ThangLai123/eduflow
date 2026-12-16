@@ -1,4 +1,5 @@
 import type { SchoolWideStats, AiCommentaryResult, SchoolReportScope } from '../types';
+import { requestAuxiliaryAi } from '../services/aiAuxiliaryService';
 
 /**
  * Sinh nhận xét phân tích chuyên môn dựa trên quy tắc thống kê chuẩn xác (Rule-based Analysis)
@@ -165,116 +166,27 @@ ${recommendations}
   };
 }
 
-/**
- * Gọi API AI bên ngoài (ví dụ Google Gemini API) nếu người dùng cung cấp API Key
- * TUÂN THỦ NGUYÊN TẮC BẢO MẬT:
- * Tuyệt đối CHỈ gửi số liệu thống kê tổng hợp (tổng số, điểm TB, tỷ lệ phần trăm).
- * TUYỆT ĐỐI KHÔNG GỬI HỌ VÀ TÊN HOẶC MÃ ĐỊNH DANH HỌC SINH!
- */
-export async function generateExternalAiCommentary(
-  stats: SchoolWideStats,
-  apiKey: string,
-  scope: SchoolReportScope = 'school',
-  targetName?: string
+export async function generateLearningCommentary(
+  stats: SchoolWideStats, scope: SchoolReportScope, targetName?: string, signal?: AbortSignal,
 ): Promise<AiCommentaryResult> {
-  const trimmedKey = apiKey.trim();
-  if (!trimmedKey) {
-    return generateRuleBasedCommentary(stats, scope, targetName);
-  }
-
-  // Chuẩn bị payload chỉ chứa dữ liệu thống kê tổng hợp
-  const summaryPayload = {
-    scope: scope === 'school' ? 'Toàn trường' : scope === 'grade' ? `Khối ${targetName}` : `Lớp ${targetName}`,
-    schoolYear: stats.schoolYear,
-    semester: stats.semester,
-    subject: stats.subject,
-    totalClasses: stats.totalClasses,
-    totalStudents: stats.totalUniqueStudents,
-    validAssessed: stats.validStudents,
-    missingData: stats.missingDataCount,
-    averageScore: stats.averageScore,
-    minScore: stats.minScore,
-    maxScore: stats.maxScore,
-    analysisMode: stats.analysisMode,
-    distribution: stats.analysisMode === 'score_benchmark'
-      ? {
-          xuatSac: stats.benchmarkDistribution.xuatSac,
-          gioi: stats.benchmarkDistribution.gioi,
-          kha: stats.benchmarkDistribution.kha,
-          trungBinh: stats.benchmarkDistribution.trungBinh,
-          yeu: stats.benchmarkDistribution.yeu
-        }
-      : {
-          tot: stats.officialDistribution.tot,
-          kha: stats.officialDistribution.kha,
-          dat: stats.officialDistribution.dat,
-          chuaDat: stats.officialDistribution.chuaDat
-        },
-    classesSummary: stats.classes.map((c) => ({
-      name: c.className,
-      students: c.totalStudents,
-      avg: c.averageScore,
-      lowScoreRate: c.lowScoreRate
-    }))
+  if (stats.averageScore === null || stats.validStudents === 0) throw new Error('Chưa có đủ số liệu điểm tổng hợp để nhận xét.');
+  const benchmark = stats.benchmarkDistribution;
+  const official = stats.officialDistribution;
+  const counts = stats.analysisMode === 'score_benchmark'
+    ? [benchmark.xuatSac, benchmark.gioi, benchmark.kha, benchmark.trungBinh, benchmark.yeu].map((group) => group.count)
+    : [official.tot, official.kha, official.dat, official.chuaDat].map((group) => group.count);
+  const analysis = await requestAuxiliaryAi<Pick<AiCommentaryResult, 'highlights' | 'attentionAreas' | 'recommendations'>>(
+    'analytics.commentary', { scope, mode: stats.analysisMode, average: stats.averageScore, counts }, signal,
+  );
+  const measured = generateRuleBasedCommentary(stats, scope, targetName);
+  const report = measured.fullMarkdown.split('#### 4. Điểm sáng nổi bật')[0];
+  return {
+    ...measured, ...analysis, isAiGenerated: true,
+    providerNote: 'Nhận xét OpenAI dựa trên số liệu tổng hợp đã tính trong EduFlow',
+    fullMarkdown: [
+      report.trimEnd(), '#### 4. Điểm sáng nổi bật', analysis.highlights,
+      '#### 5. Nhóm kết quả cần Ban Giám Hiệu quan tâm', analysis.attentionAreas,
+      '#### 6. Đề xuất định hướng giải pháp chuyên môn', analysis.recommendations,
+    ].join('\n\n'),
   };
-
-  const prompt = `Bạn là chuyên gia cố vấn giáo dục cấp cao hỗ trợ Ban Giám Hiệu nhà trường.
-Dựa CHÍNH XÁC trên số liệu thống kê sau (KHÔNG được tự bịa số liệu, tỷ lệ hay tên lớp):
-${JSON.stringify(summaryPayload, null, 2)}
-
-Hãy viết báo cáo nhận xét và phân tích kết quả học tập bằng tiếng Việt chuyên nghiệp gồm đúng 6 phần:
-1. Tổng quan kết quả học tập
-2. Phân bố số lượng học sinh theo từng nhóm
-3. So sánh tương quan giữa các lớp hoặc các khối
-4. Những điểm nổi bật trong kết quả thống kê
-5. Các nhóm kết quả cần Ban Giám Hiệu quan tâm
-6. Đề xuất định hướng giải pháp chuyên môn cho BGH và tổ bộ môn.
-
-Yêu cầu: Ngắn gọn, súc tích, khách quan, mang tính xây dựng.`;
-
-  try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${trimmedKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 1500 }
-        })
-      }
-    );
-
-    if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      throw new Error(errData.error?.message || `Lỗi API AI (${response.status})`);
-    }
-
-    const data = await response.json();
-    const generatedText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-
-    if (!generatedText) {
-      throw new Error('API không trả về nội dung hợp lệ');
-    }
-
-    const ruleBase = generateRuleBasedCommentary(stats, scope, targetName);
-
-    return {
-      scopeText: ruleBase.scopeText,
-      modeText: ruleBase.modeText,
-      overview: ruleBase.overview,
-      distribution: ruleBase.distribution,
-      comparison: ruleBase.comparison,
-      highlights: ruleBase.highlights,
-      attentionAreas: ruleBase.attentionAreas,
-      recommendations: ruleBase.recommendations,
-      isAiGenerated: true,
-      providerNote: 'Phân tích bởi Google Gemini AI (Chỉ gửi số liệu thống kê ẩn danh)',
-      fullMarkdown: generatedText
-    };
-  } catch (err: any) {
-    const fallback = generateRuleBasedCommentary(stats, scope, targetName);
-    fallback.providerNote = `Không thể kết nối AI (${err.message || 'Lỗi mạng'}), chuyển sang Bộ quy tắc phân tích EduFlow`;
-    return fallback;
-  }
 }

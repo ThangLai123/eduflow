@@ -63,8 +63,8 @@ describe('EduFlow V2 – Phase 06C Business Readiness, Policies, Notifications &
     ).join('\n');
 
     expect(fullText).toContain('91/2025/QH15');
-    expect(fullText).toContain('KHÔNG gửi danh sách học sinh');
-    expect(fullText).toContain('Paid Tier');
+    expect(fullText).toContain('Nhận xét trực tuyến chỉ dùng số liệu tổng hợp');
+    expect(fullText).toContain('store=false');
     expect(fullText).toContain('Chờ Chủ dự án');
     expect(fullText).toContain('không cam kết hoàn tiền vô điều kiện');
     expect(fullText).not.toContain('hỗ trợ 24/7');

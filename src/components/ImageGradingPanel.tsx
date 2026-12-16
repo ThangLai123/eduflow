@@ -52,9 +52,9 @@ import {
   normalizeHandwrittenScore,
   loadImageElement,
   createCanvasFromImage,
-  extractRoiDataUrl,
-  tryGeminiVisionScoreRecognition
+  extractRoiDataUrl
 } from '../utils/imageOcrProcessor';
+import { readAnonymizedScores } from '../services/aiAuxiliaryService';
 
 import {
   matchRecognizedStudent,
@@ -62,6 +62,17 @@ import {
 } from '../services/studentNameMatchingService';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+
+function serializeScoreCrop(source: CanvasImageSource, width: number, height: number): string {
+  const scale = Math.min(1, 1024 / Math.max(width, height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Không thể xử lý vùng ảnh điểm.');
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/png');
+}
 
 interface ImageGradingPanelProps {
   rows: StudentGradeRow[];
@@ -89,6 +100,7 @@ export const ImageGradingPanel: React.FC<ImageGradingPanelProps> = ({
 }) => {
   // Chế độ nhận diện trên Desktop: Quét bài kiểm tra (mặc định) HOẶC Quét bảng điểm
   const [mode, setMode] = useState<ImageGradingMode>('test_paper');
+  const [useAiScoreCrop, setUseAiScoreCrop] = useState(false);
 
   // ==================== Trạng thái dùng chung trên Desktop ====================
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
@@ -289,26 +301,7 @@ export const ImageGradingPanel: React.FC<ImageGradingPanelProps> = ({
     worker: any,
     onProgress?: (msg: string, pct: number) => void
   ): Promise<TestPaperItem> => {
-    // 1. Kiểm tra Vision AI (nếu người dùng đã cấu hình API Key)
-    onProgress?.('Kiểm tra AI Vision...', 15);
-    const visionRes = await tryGeminiVisionScoreRecognition(paper.imageSrc);
-    if (visionRes && (visionRes.studentName || visionRes.scoreRaw)) {
-      onProgress?.('Đã nhận diện bằng Vision AI...', 90);
-      const options = {
-        detectionSource: 'vision_ai' as const,
-        overrideScore: visionRes.scoreRaw
-          ? {
-              scoreRaw: visionRes.scoreRaw,
-              confidence: visionRes.confidence,
-              reason: 'Nhận diện tự động từ mô hình Vision AI'
-            }
-          : undefined
-      };
-      const pseudoText = `Họ và tên: ${visionRes.studentName}\nĐiểm: ${visionRes.scoreRaw}`;
-      return parseTestPaperText(pseudoText, paper.id, paper.name, paper.imageSrc, rows, options);
-    }
-
-    // 2. Tải ảnh vào Canvas (kèm góc xoay nếu có)
+    // Tải ảnh vào Canvas (kèm góc xoay nếu có)
     onProgress?.('Đang tải và xử lý hình ảnh...', 25);
     const imgElem = await loadImageElement(paper.imageSrc);
     const canvas = createCanvasFromImage(imgElem, paper.rotation);
@@ -318,7 +311,7 @@ export const ImageGradingPanel: React.FC<ImageGradingPanelProps> = ({
     const redRegion = findTeacherScoreBoxRegion(canvas);
     let scoreCropDataUrl: string | undefined = undefined;
     let overrideScore: { scoreRaw: string; scoreNumeric?: number | null; confidence: ScoreConfidence; reason?: string } | undefined = undefined;
-    let detectionSource: 'red_ink' | 'full_text' = 'full_text';
+    let detectionSource: 'red_ink' | 'full_text' | 'vision_ai' = 'full_text';
 
     if (redRegion.found) {
       scoreCropDataUrl = extractRoiDataUrl(canvas, redRegion);
@@ -340,6 +333,20 @@ export const ImageGradingPanel: React.FC<ImageGradingPanelProps> = ({
           reason: normalized.reason
         };
         detectionSource = 'red_ink';
+      }
+      if (useAiScoreCrop && normalized.confidence !== 'confident') {
+        setProgressMessage('Đang phân tích vùng điểm bằng AI...');
+        try {
+          const image = serializeScoreCrop(redMaskCanvas, redMaskCanvas.width, redMaskCanvas.height);
+          const result = await readAnonymizedScores(image, 'single');
+          const score = result.rows[0]?.score;
+          if (typeof score === 'number') {
+            overrideScore = { scoreRaw: String(score), scoreNumeric: score, confidence: 'needs_review' };
+            detectionSource = 'vision_ai';
+          }
+        } catch (error) {
+          setErrorMessage(error instanceof Error ? error.message : 'Không thể đọc vùng điểm bằng AI.');
+        }
       }
     }
 
@@ -970,6 +977,48 @@ export const ImageGradingPanel: React.FC<ImageGradingPanelProps> = ({
   };
 
   // ==================== Xác nhận nạp vào bảng điểm chính ====================
+  const handleAiSheetColumn = async (file: File) => {
+    if (isProcessing || !sheetParsedResult) return;
+    const localResult = sheetParsedResult;
+    setIsProcessing(true);
+    setProgressMessage('Đang đọc cột điểm ẩn danh bằng AI...');
+    setErrorMessage(null);
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await loadImageElement(url);
+      const image = serializeScoreCrop(img, img.naturalWidth, img.naturalHeight);
+      const result = await readAnonymizedScores(image, 'table');
+      const scores = new Map(result.rows.filter((row) => row.state === 'read').map((row) => [row.ordinal, row.score]));
+      const counts = new Map<number, number>();
+      for (const item of localResult.items) {
+        if (item.stt !== null) counts.set(item.stt, (counts.get(item.stt) ?? 0) + 1);
+      }
+      const accepted = new Set<string>();
+      const items = localResult.items.map((item) => {
+        if (item.stt === null || counts.get(item.stt) !== 1) return item;
+        const score = scores.get(item.stt);
+        if (typeof score !== 'number') return item;
+        const columns = Array.from({ length: Math.max(item.scores.length, selectedColumnIndex + 1) }, (_, i) => item.scores[i] ?? '');
+        columns[selectedColumnIndex] = String(score);
+        accepted.add(item.id);
+        return { ...item, scores: columns, hasScore: true };
+      });
+      if (!accepted.size) {
+        setErrorMessage('Không có điểm AI nào khớp một số thứ tự duy nhất từ OCR trên thiết bị.');
+        return;
+      }
+      const updated = { ...localResult, items };
+      setSheetParsedResult(updated);
+      setSheetPreviewRows(buildImagePreviewRows(updated, rows, selectedColumnIndex).map((item) => ({ ...item, selected: false })));
+      setSuccessToast('Hãy đối chiếu và chọn các dòng điểm đã kiểm tra trước khi nhập.');
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Không thể đọc cột điểm bằng AI.');
+    } finally {
+      URL.revokeObjectURL(url);
+      setIsProcessing(false);
+    }
+  };
+
   const handleConfirmApply = () => {
     let updateRows: { rowId: string; scoreRaw: string }[] = [];
     let newStudentRows: { studentName: string; scoreRaw: string }[] = [];
@@ -1081,6 +1130,12 @@ export const ImageGradingPanel: React.FC<ImageGradingPanelProps> = ({
           <p className="text-[11px] text-textSecondary mt-0.5">
             OCR hỗ trợ đọc tên & điểm số từ ảnh bài thi. Giáo viên kiểm tra và xác nhận trước khi áp dụng vào bảng điểm.
           </p>
+          {mode === 'test_paper' && (
+            <label className="mt-2 flex items-center gap-2 text-xs text-textSecondary">
+              <input type="checkbox" checked={useAiScoreCrop} disabled={isProcessing} onChange={(event) => setUseAiScoreCrop(event.target.checked)} />
+              Dùng AI cho vùng điểm mực đỏ khó đọc. Họ tên được nhận diện trên thiết bị.
+            </label>
+          )}
         </div>
 
         {/* Chuyển đổi 2 chế độ */}
@@ -1956,6 +2011,18 @@ export const ImageGradingPanel: React.FC<ImageGradingPanelProps> = ({
 
               {/* Cột phải 55%: Bảng kết quả */}
               <div className="lg:col-span-7 flex flex-col space-y-3">
+                {sheetParsedResult?.items.some((item) => item.stt !== null) && (
+                  <label className="flex flex-col gap-1 text-xs text-textSecondary">
+                    Đọc thêm bằng AI từ ảnh đã cắt và che họ tên, chỉ để số thứ tự và cột điểm đang chọn.
+                    <input type="file" accept="image/png,image/jpeg,image/webp" disabled={isProcessing}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        if (file && file.size <= MAX_FILE_SIZE) void handleAiSheetColumn(file);
+                        else if (file) setErrorMessage('Ảnh cột điểm phải nhỏ hơn 10 MB.');
+                      }} />
+                  </label>
+                )}
                 {sheetPreviewRows.length > 0 && (
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between border-b border-border pb-2 text-xs">

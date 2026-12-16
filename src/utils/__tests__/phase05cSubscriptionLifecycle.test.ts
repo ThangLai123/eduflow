@@ -189,10 +189,9 @@ describe('Phase 05C – Subscription Activation, Lifecycle, Expiry & V1 API Hard
       path.join(REPO_ROOT, 'supabase/functions/generate-exam/index.ts'),
       'utf8'
     );
-    expect(legacyEdge).toContain('auth.getUser(jwt)');
-    expect(legacyEdge).toContain('rpc_reserve_ai_quota');
-    expect(legacyEdge).toContain('rpc_finalize_ai_usage');
-    expect(legacyEdge).toContain('assessment.generate');
+    expect(legacyEdge).toContain('V1_AI_API_DEPRECATED');
+    expect(legacyEdge).toContain('status: 410');
+    expect(legacyEdge).not.toMatch(/fetch\s*\(/);
 
     const viteMiddleware = fs.readFileSync(
       path.join(REPO_ROOT, 'src/server/viteApiPlugin.ts'),

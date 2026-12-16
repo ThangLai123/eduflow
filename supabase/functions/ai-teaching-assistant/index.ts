@@ -14,14 +14,14 @@
 //  3. Xác thực Supabase JWT -> lấy authUserId trực tiếp từ token (KHÔNG tin client)
 //  4. Validate taskType & requestId (UUID hợp lệ chống xử lý trùng)
 //  5. Validate dữ liệu đầu vào theo module từng tác vụ (thư mục tasks/)
-//  6. Kiểm tra GEMINI_API_KEY phía server trước khi giữ chỗ hạn mức
+//  6. Kiểm tra cấu hình nhà cung cấp trước khi giữ chỗ hạn mức
 //  7. Nếu `lecture.generate` có `sourceMaterialId`: kiểm tra quyền sở hữu giáo án nguồn
 //     (`owner_user_id === authUserId`) và trích xuất đúng tiết nếu nguồn là kế hoạch tuần
 //  8. Giải phóng nhẹ các bản ghi `reserved` quá hạn (`rpc_release_stale_ai_reservations`)
 //  9. Kiểm tra quyền gói + giữ chỗ quota nguyên tử qua `rpc_reserve_ai_quota`
 // 10. Xử lý Idempotency (`IDEMPOTENT_REPLAY` / `PREVIOUS_ATTEMPT_FAILED`)
 // 11. Xây dựng Prompt an toàn (tách biệt dữ liệu tham khảo người dùng chống Prompt Injection)
-// 12. Gọi Gemini API với timeout cứng 45s & maxOutputTokens kiểm soát chi phí
+// 12. Gọi nhà cung cấp với thời hạn và ngân sách theo tác vụ
 // 13. Thẩm định & chuẩn hóa JSON đầu ra
 // 14. Lưu bản nháp vào `public.teacher_materials`
 // 15. Hoàn tất hoặc hoàn trả quota qua `rpc_finalize_ai_usage` ('succeeded' / 'refunded')
@@ -89,12 +89,16 @@ import {
 import {
   buildGeminiGenerateEndpoint,
   buildGeminiGenerationConfig,
-  buildGeminiModelsListEndpoint,
   classifyGeminiHttpError,
   extractGeminiResponseText,
   extractJsonObjectText,
   resolveGeminiModel,
 } from './geminiConfig.ts';
+import { OpenAiError, openAiMessage, OPENAI_TASKS, type OpenAiTask } from '../_shared/ai/openai.ts';
+import {
+  auxiliaryFeatures, replyWithAiStatus, resolveOpenAiRequest, runAuxiliaryTask, runBudgetedOpenAi, selectedProvider,
+} from './openAiTasks.ts';
+import { expectedWeeklyDurations, lectureFits, lectureSchema, periodFits, periodSchema, weeklyFits, weeklySchema } from './tasks/teachingSchemas.ts';
 
 const FEATURE_CODE_PERIOD_LESSON_PLAN = 'lesson_plan.create_period';
 const FEATURE_CODE_WEEKLY_LESSON_PLAN = 'lesson_plan.create_weekly';
@@ -111,8 +115,9 @@ const TASK_GENERATE_ASSESSMENT = 'assessment.generate';
 const TASK_REGENERATE_ASSESSMENT_QUESTION = 'assessment.regenerate_question';
 
 const MAX_BODY_BYTES = 56 * 1024;
+const MAX_VISION_BODY_BYTES = 420 * 1024;
 const AI_TIMEOUT_MS = 45_000;
-const AI_MODEL = resolveGeminiModel(Deno.env.get('GEMINI_MODEL'));
+const GEMINI_MODEL = resolveGeminiModel(Deno.env.get('GEMINI_MODEL'));
 const AI_MAX_OUTPUT_TOKENS = 6144;
 const AI_WEEKLY_MAX_OUTPUT_TOKENS = 8192;
 const AI_LECTURE_MAX_OUTPUT_TOKENS = 6144;
@@ -180,6 +185,7 @@ function isUuid(value: unknown): value is string {
 }
 
 serve(async (req) => {
+  const requestStartedAt = Date.now();
   const corsHeaders = buildCorsHeaders(req.headers.get('origin'));
 
   if (req.method === 'OPTIONS') {
@@ -214,7 +220,22 @@ serve(async (req) => {
   // 1. Đọc & giới hạn kích thước request body
   let bodyText = '';
   try {
-    bodyText = await req.text();
+    const reader = req.body?.getReader();
+    const decoder = new TextDecoder();
+    let bytes = 0;
+    if (reader) {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > MAX_VISION_BODY_BYTES) {
+          await reader.cancel();
+          return jsonResponse(413, { success: false, errorCode: 'PAYLOAD_TOO_LARGE' }, corsHeaders);
+        }
+        bodyText += decoder.decode(value, { stream: true });
+      }
+      bodyText += decoder.decode();
+    }
   } catch {
     return jsonResponse(
       400,
@@ -222,13 +243,13 @@ serve(async (req) => {
       corsHeaders
     );
   }
-  if (new TextEncoder().encode(bodyText).length > MAX_BODY_BYTES) {
+  if (bodyText === '') {
     return jsonResponse(
       413,
       {
         success: false,
         errorCode: 'PAYLOAD_TOO_LARGE',
-        message: 'Dữ liệu gửi lên vượt quá giới hạn cho phép.',
+        message: 'Yêu cầu AI cần có nội dung.',
       },
       corsHeaders
     );
@@ -237,6 +258,7 @@ serve(async (req) => {
   let parsedBody: Record<string, unknown>;
   try {
     parsedBody = JSON.parse(bodyText);
+    if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) throw new Error('Invalid body shape');
   } catch {
     return jsonResponse(
       400,
@@ -282,6 +304,19 @@ serve(async (req) => {
   // 3. Validate taskType, requestId và dữ liệu đầu vào
   const taskType = String(parsedBody.taskType || '');
   const requestId = parsedBody.requestId;
+  const reply = (status: number, body: Record<string, unknown>) => jsonResponse(status, body, corsHeaders);
+  const adminClient = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+  if (taskType !== 'grading.read_score' && new TextEncoder().encode(bodyText).length > MAX_BODY_BYTES) {
+    return reply(413, { success: false, errorCode: 'PAYLOAD_TOO_LARGE', message: 'Dữ liệu gửi lên vượt giới hạn.' });
+  }
+  if (taskType === 'admin.ai_status') return replyWithAiStatus(authClient, adminClient, parsedBody.checkModels === true, reply);
+  if (Object.hasOwn(auxiliaryFeatures, taskType)) {
+    if (!isUuid(requestId)) return reply(400, { success: false, errorCode: 'INVALID_REQUEST_ID' });
+    return runAuxiliaryTask({
+      db: adminClient, uid: authUserId, requestId, task: taskType as keyof typeof auxiliaryFeatures,
+      input: parsedBody.input, signal: req.signal, reply,
+    });
+  }
 
   const isPeriodTask = taskType === TASK_GENERATE_PERIOD;
   const isWeeklyTask = taskType === TASK_GENERATE_WEEKLY;
@@ -404,21 +439,30 @@ serve(async (req) => {
   }
 
   // 4. Kiểm tra API key phía server trước khi giữ chỗ quota
-  if (!geminiApiKey) {
+  const provider = selectedProvider();
+  if ((provider !== 'gemini' && provider !== 'openai') || (provider === 'gemini' && !geminiApiKey)) {
     return jsonResponse(
       503,
       {
         success: false,
         errorCode: 'AI_NOT_CONFIGURED',
-        message: 'Máy chủ AI chưa được cấu hình GEMINI_API_KEY trong Supabase Edge Function Secrets.',
+        message: 'Máy chủ AI đang chờ quản trị viên cấu hình.',
       },
       corsHeaders
     );
   }
 
-  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { persistSession: false },
-  });
+  const openAiTask = taskType as OpenAiTask;
+  let openAi;
+  if (provider === 'openai') {
+    try {
+      openAi = await resolveOpenAiRequest(adminClient, openAiTask);
+    } catch (error) {
+      const failure = error instanceof OpenAiError ? error : new OpenAiError('AI_NOT_CONFIGURED', 503);
+      return reply(failure.status, { success: false, errorCode: failure.code, message: openAiMessage(failure) });
+    }
+  }
+  const AI_MODEL = openAi?.model ?? GEMINI_MODEL;
 
   // 5. Nếu tạo bài thuyết giảng từ giáo án đã lưu -> kiểm tra quyền sở hữu nguồn TRƯỚC KHI trừ quota
   let verifiedLectureSource: VerifiedLectureSourceData | null = null;
@@ -555,7 +599,7 @@ serve(async (req) => {
       ? await computeQuickQuestionInputHash(taskType, parsedBody.input)
       : isAssessmentTask || isAssessmentRegenTask
       ? await computeAssessmentInputHash(taskType, parsedBody.input)
-      : null;
+      : openAi ? await computeQuickQuestionInputHash(taskType, parsedBody.input) : null;
 
   // 6. Giải phóng các bản ghi reserved bị treo quá 10 phút (nếu hàm có sẵn)
   try {
@@ -568,6 +612,7 @@ serve(async (req) => {
   }
 
   // 7. Kiểm tra quyền gói + Giữ chỗ hạn mức nguyên tử qua rpc_reserve_ai_quota
+  const quotaStartedAt = Date.now();
   const { data: reserveRows, error: reserveErr } = await adminClient.rpc('rpc_reserve_ai_quota', {
     p_user_id: authUserId,
     p_feature_code: featureCode,
@@ -576,6 +621,8 @@ serve(async (req) => {
     p_metadata: {
       task_type: taskType,
       material_type: materialType,
+      provider,
+      model_name: AI_MODEL,
       grade: reqGrade,
       subject: reqSubject,
       quota_units: quotaUnits,
@@ -586,6 +633,7 @@ serve(async (req) => {
       ...(requestInputHash ? { input_hash: requestInputHash } : {}),
     },
   });
+  const quotaLatencyMs = Date.now() - quotaStartedAt;
 
   if (reserveErr) {
     console.error('[ai-teaching-assistant] reserve error code:', reserveErr.code);
@@ -775,13 +823,15 @@ serve(async (req) => {
     );
   }
 
+  let providerMetadata: Record<string, unknown> = { provider };
+  const settleRpc = openAi ? 'rpc_settle_openai_usage' : 'rpc_finalize_ai_usage';
   const finalizeFailed = async (
     errorCode: string,
     status: 'failed' | 'refunded' = 'failed',
     extraMetadata?: Record<string, unknown>
   ) => {
     try {
-      await adminClient.rpc('rpc_finalize_ai_usage', {
+      const { error } = await adminClient.rpc(settleRpc, {
         p_user_id: authUserId,
         p_request_id: requestId,
         p_final_status: status,
@@ -789,14 +839,18 @@ serve(async (req) => {
           error_code: errorCode,
           model_name: AI_MODEL,
           task_type: taskType,
+          quota_latency_ms: quotaLatencyMs,
+          latency_ms: Date.now() - requestStartedAt,
           // Nhà cung cấp đã trả kết quả (đã phát sinh chi phí) nhưng EduFlow không dùng được:
           // vẫn hoàn lượt cho giáo viên, đồng thời đánh dấu để Admin đối soát chi phí thực.
           provider_cost_incurred: errorCode === 'AI_INVALID_JSON' || errorCode === 'DB_SAVE_FAILED',
+          ...providerMetadata,
           ...(extraMetadata || {}),
         },
       });
+      if (error) console.error('[ai-teaching-assistant] settle error:', error.code, requestId);
     } catch (finErr) {
-      console.error('[ai-teaching-assistant] finalizeFailed error:', finErr);
+      console.error('[ai-teaching-assistant] settle transport error:', requestId, finErr instanceof Error ? finErr.name : 'unknown');
     }
   };
 
@@ -838,99 +892,97 @@ serve(async (req) => {
     ? buildAssessmentRegenerateResponseSchema(assessmentRegenInput!)
     : undefined;
 
-  const endpoint = buildGeminiGenerateEndpoint(AI_MODEL, geminiApiKey);
-  const generationConfig = buildGeminiGenerationConfig(AI_MODEL, maxTokens, responseSchema);
-
   let aiText = '';
+  let structuredOutput: unknown;
   let inputTokens = 0;
   let outputTokens = 0;
   let finishReason = '';
 
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
-
-    const aiRes = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig,
-      }),
-    });
-
-    clearTimeout(timer);
-
-    if (!aiRes.ok) {
-      const rawErrBody = await aiRes.text().catch(() => '');
-      const classified = classifyGeminiHttpError(aiRes.status, rawErrBody);
-      console.error('[ai-teaching-assistant] Gemini HTTP error:', {
-        requestId,
-        taskType,
-        model: AI_MODEL,
-        status: aiRes.status,
-        providerStatus: classified.providerStatus,
-        message: classified.safeLogMessage,
+    if (openAi) {
+      const schema = responseSchema ?? (isPeriodTask ? periodSchema
+        : isWeeklyTask ? weeklySchema(weeklyInput!.plannedPeriodCount) : lectureSchema);
+      const exampleStart = (isPeriodTask || isWeeklyTask || isLectureTask)
+        ? prompt.lastIndexOf('\nCẤU TRÚC JSON ') : -1;
+      let compactPrompt = exampleStart < 0 ? prompt : prompt.slice(0, exampleStart);
+      if (weeklyInput) compactPrompt += '\nThời lượng cố định từng tiết theo thứ tự: ' + expectedWeeklyDurations(weeklyInput).join(', ') + ' phút.';
+      if (lectureInput) compactPrompt += '\nTổng số phút mở đầu, tất cả phần kiến thức và kết bài phải bằng ' + lectureInput.durationMinutes + '.';
+      const limit = OPENAI_TASKS[openAiTask].output;
+      const questionCount = quickQuestionsInput?.questionCount ?? assessmentAiQuestionCount;
+      const output = await runBudgetedOpenAi(adminClient, authUserId, {
+        ...openAi, task: openAiTask, prompt: compactPrompt, schema, requestId, signal: req.signal,
+        maxOutputTokens: questionCount > 0 ? Math.min(limit, 1400 + questionCount * 240) : limit,
+        timeoutMs: isQuickQuestionRegenTask || isAssessmentRegenTask ? 25_000 : 60_000,
+      });
+      structuredOutput = output.parsed;
+      aiText = output.text;
+      inputTokens = output.metadata.input_tokens;
+      outputTokens = output.metadata.output_tokens;
+      finishReason = 'completed';
+      providerMetadata = output.metadata;
+    } else {
+      const aiRes = await fetch(buildGeminiGenerateEndpoint(AI_MODEL, geminiApiKey), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.any([req.signal, AbortSignal.timeout(AI_TIMEOUT_MS)]),
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: buildGeminiGenerationConfig(AI_MODEL, maxTokens, responseSchema),
+        }),
       });
 
-      // Nếu gặp 404 (model không tồn tại cho API key), truy vấn metadata danh sách model hỗ trợ (miễn phí, KHÔNG retry tạo nội dung)
-      if (aiRes.status === 404) {
-        try {
-          const listRes = await fetch(buildGeminiModelsListEndpoint(geminiApiKey));
-          if (listRes.ok) {
-            const listData = (await listRes.json()) as {
-              models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
-            };
-            const flashModels = (listData.models || [])
-              .filter(
-                (m) =>
-                  typeof m.name === 'string' &&
-                  m.name.toLowerCase().includes('flash') &&
-                  Array.isArray(m.supportedGenerationMethods) &&
-                  m.supportedGenerationMethods.includes('generateContent')
-              )
-              .map((m) => String(m.name).replace(/^models\//, ''))
-              .slice(0, 12);
-            console.error('[ai-teaching-assistant] Available flash models for key:', flashModels);
-          }
-        } catch {
-          // Không làm gián đoạn luồng hoàn trả quota
-        }
+      if (!aiRes.ok) {
+        const rawErrBody = await aiRes.text().catch(() => '');
+        const classified = classifyGeminiHttpError(aiRes.status, rawErrBody);
+        console.error('[ai-teaching-assistant] Gemini HTTP error:', {
+          requestId,
+          taskType,
+          model: AI_MODEL,
+          status: aiRes.status,
+          providerStatus: classified.providerStatus,
+        });
+
+        await finalizeFailed(classified.usageErrorCode, 'refunded', {
+          provider_status: classified.providerStatus || null,
+        });
+        return jsonResponse(
+          classified.httpStatus,
+          {
+            success: false,
+            errorCode: classified.clientErrorCode,
+            message: classified.clientMessage,
+          },
+          corsHeaders
+        );
       }
 
-      await finalizeFailed(classified.usageErrorCode, 'refunded', {
-        provider_status: classified.providerStatus || null,
-      });
-      return jsonResponse(
-        classified.httpStatus,
-        {
-          success: false,
-          errorCode: classified.clientErrorCode,
-          message: classified.clientMessage,
-        },
-        corsHeaders
-      );
-    }
-
-    const aiData = await aiRes.json();
-    const extracted = extractGeminiResponseText(aiData);
-    aiText = extracted.text;
-    inputTokens = extracted.inputTokens;
-    outputTokens = extracted.outputTokens;
-    finishReason = extracted.finishReason;
-    if (!aiText) {
-      console.error('[ai-teaching-assistant] Gemini returned empty text:', {
-        requestId,
-        taskType,
-        model: AI_MODEL,
-        finishReason,
-        inputTokens,
-        outputTokens,
-      });
+      const aiData = await aiRes.json();
+      const extracted = extractGeminiResponseText(aiData);
+      aiText = extracted.text;
+      inputTokens = extracted.inputTokens;
+      outputTokens = extracted.outputTokens;
+      finishReason = extracted.finishReason;
+      providerMetadata = {
+        provider: 'gemini', provider_latency_ms: Date.now() - startedMs,
+        input_tokens: inputTokens, output_tokens: outputTokens, retry_count: 0,
+      };
+      if (!aiText) {
+        console.error('[ai-teaching-assistant] Gemini returned empty text:', {
+          requestId,
+          taskType,
+          model: AI_MODEL,
+          finishReason,
+          inputTokens,
+          outputTokens,
+        });
+      }
     }
   } catch (err: unknown) {
-    const isAbort = err instanceof Error && err.name === 'AbortError';
+    if (err instanceof OpenAiError) {
+      await finalizeFailed(err.code, 'refunded', err.metadata);
+      return reply(err.status, { success: false, errorCode: err.code, message: openAiMessage(err) });
+    }
+    const isAbort = err instanceof Error && ['AbortError', 'TimeoutError'].includes(err.name);
     await finalizeFailed(isAbort ? 'AI_TIMEOUT' : 'AI_NETWORK_ERROR', 'refunded');
     return jsonResponse(
       504,
@@ -950,35 +1002,34 @@ serve(async (req) => {
   let regeneratedQuestion: Record<string, unknown> | null = null;
   let assessmentQuestions: Record<string, unknown>[] | null = null;
   let validationReasonCode = '';
-  let validationDetail = '';
   let rawQuestionCount: number | undefined;
 
   try {
-    const cleaned = extractJsonObjectText(aiText);
+    const cleaned = openAi ? aiText : extractJsonObjectText(aiText);
     if (!cleaned) {
       validationReasonCode = 'EMPTY_AI_TEXT';
-      validationDetail = `Gemini trả về rỗng (finishReason=${finishReason || 'UNKNOWN'})`;
     } else {
-      const parsedAi = JSON.parse(cleaned);
+      const parsedAi = openAi ? structuredOutput : JSON.parse(cleaned);
       if (isPeriodTask) {
-        const norm = normalizeAiJson(parsedAi, lessonInput!);
+        const lesson = lessonInput!;
+        const norm = !openAi || periodFits(parsedAi, lesson.periodCount * lesson.periodDurationMinutes)
+          ? normalizeAiJson(parsedAi, lesson) : null;
         normalizedContent = norm ? { ...norm, postLessonReflection: '' } : null;
         if (!normalizedContent) {
           validationReasonCode = 'PERIOD_SCHEMA_INVALID';
-          validationDetail = 'Thiếu mảng activities hợp lệ trong giáo án theo tiết';
         }
       } else if (isWeeklyTask) {
-        const norm = normalizeWeeklyAiJson(parsedAi, weeklyInput!);
+        const norm = !openAi || weeklyFits(parsedAi, weeklyInput!)
+          ? normalizeWeeklyAiJson(parsedAi, weeklyInput!) : null;
         normalizedContent = norm ? { ...norm, postTeachingReflection: '' } : null;
         if (!normalizedContent) {
           validationReasonCode = 'WEEKLY_SCHEMA_INVALID';
-          validationDetail = 'Thiếu mảng weeklyPeriods hợp lệ trong kế hoạch tuần';
         }
       } else if (isLectureTask) {
-        normalizedContent = normalizeLectureAiJson(parsedAi, lectureInput!, verifiedLectureSource!);
+        normalizedContent = !openAi || lectureFits(parsedAi, lectureInput!.durationMinutes, lectureInput!.presentationOptions)
+          ? normalizeLectureAiJson(parsedAi, lectureInput!, verifiedLectureSource!) : null;
         if (!normalizedContent) {
           validationReasonCode = 'LECTURE_SCHEMA_INVALID';
-          validationDetail = 'Thiếu mảng sections hợp lệ trong bài thuyết giảng';
         }
       } else if (isQuickQuestionsTask) {
         const qqRes = validateAndNormalizeQuickQuestionsAiJson(
@@ -990,7 +1041,6 @@ serve(async (req) => {
           normalizedContent = qqRes.data;
         } else {
           validationReasonCode = qqRes.reasonCode;
-          validationDetail = qqRes.detail;
           rawQuestionCount = qqRes.rawCount;
         }
       } else if (isQuickQuestionRegenTask) {
@@ -1002,7 +1052,6 @@ serve(async (req) => {
           regeneratedQuestion = regenRes.data;
         } else {
           validationReasonCode = regenRes.reasonCode;
-          validationDetail = regenRes.detail;
         }
       } else if (isAssessmentTask) {
         const assessRes = validateAndNormalizeAssessmentAiJson(parsedAi, assessmentInput!);
@@ -1010,7 +1059,6 @@ serve(async (req) => {
           assessmentQuestions = assessRes.questions;
         } else {
           validationReasonCode = assessRes.reasonCode;
-          validationDetail = assessRes.detail;
           rawQuestionCount = assessRes.rawCount;
         }
       } else {
@@ -1022,17 +1070,14 @@ serve(async (req) => {
           regeneratedQuestion = assessRegenRes.question;
         } else {
           validationReasonCode = assessRegenRes.reasonCode;
-          validationDetail = assessRegenRes.detail;
         }
       }
     }
-  } catch (parseErr: unknown) {
+  } catch {
     normalizedContent = null;
     regeneratedQuestion = null;
     assessmentQuestions = null;
     validationReasonCode = finishReason === 'MAX_TOKENS' ? 'JSON_TRUNCATED_MAX_TOKENS' : 'JSON_PARSE_ERROR';
-    validationDetail =
-      parseErr instanceof Error ? parseErr.message.slice(0, 180) : 'Không thể giải mã JSON từ AI';
   }
 
   const buildInvalidOutputDiagnostics = (): Record<string, unknown> => ({
@@ -1041,7 +1086,6 @@ serve(async (req) => {
     output_tokens: outputTokens,
     ai_text_length: aiText.length,
     validation_reason: validationReasonCode || 'UNKNOWN_VALIDATION_ERROR',
-    validation_detail: validationDetail.slice(0, 220),
     ...(rawQuestionCount !== undefined ? { raw_question_count: rawQuestionCount } : {}),
   });
 
@@ -1066,17 +1110,19 @@ serve(async (req) => {
         corsHeaders
       );
     }
-    const latencyMs = Date.now() - startedMs;
-    const { error: finErr } = await adminClient.rpc('rpc_finalize_ai_usage', {
+    const latencyMs = Date.now() - requestStartedAt;
+    const { data: settled, error: finErr } = await adminClient.rpc(settleRpc, {
       p_user_id: authUserId,
       p_request_id: requestId,
       p_final_status: 'succeeded',
       p_metadata: {
+        ...providerMetadata,
         model_name: AI_MODEL,
         task_type: taskType,
         input_tokens: inputTokens,
         output_tokens: outputTokens,
         finish_reason: finishReason || null,
+        quota_latency_ms: quotaLatencyMs,
         latency_ms: latencyMs,
         question_count: assessmentQuestions.length,
         source_material_id: verifiedAssessmentSource?.sourceMaterialId ?? null,
@@ -1084,6 +1130,9 @@ serve(async (req) => {
     });
     if (finErr) {
       console.error('[ai-teaching-assistant] finalize error on assessment.generate:', finErr.code);
+    }
+    if (openAi && (finErr || settled !== true)) {
+      return reply(503, { success: false, errorCode: 'AI_SETTLE_FAILED', message: 'Kết quả chưa được máy chủ xác nhận.' });
     }
     return jsonResponse(
       200,
@@ -1122,17 +1171,19 @@ serve(async (req) => {
         corsHeaders
       );
     }
-    const latencyMs = Date.now() - startedMs;
-    const { error: finErr } = await adminClient.rpc('rpc_finalize_ai_usage', {
+    const latencyMs = Date.now() - requestStartedAt;
+    const { data: settled, error: finErr } = await adminClient.rpc(settleRpc, {
       p_user_id: authUserId,
       p_request_id: requestId,
       p_final_status: 'succeeded',
       p_metadata: {
+        ...providerMetadata,
         model_name: AI_MODEL,
         task_type: taskType,
         input_tokens: inputTokens,
         output_tokens: outputTokens,
         finish_reason: finishReason || null,
+        quota_latency_ms: quotaLatencyMs,
         latency_ms: latencyMs,
         material_id: isQuickQuestionRegenTask
           ? quickQuestionRegenInput!.materialId
@@ -1144,6 +1195,9 @@ serve(async (req) => {
     });
     if (finErr) {
       console.error('[ai-teaching-assistant] finalize error on regenerate_one:', finErr.code);
+    }
+    if (openAi && (finErr || settled !== true)) {
+      return reply(503, { success: false, errorCode: 'AI_SETTLE_FAILED', message: 'Kết quả chưa được máy chủ xác nhận.' });
     }
     return jsonResponse(
       200,
@@ -1214,7 +1268,19 @@ serve(async (req) => {
         AI_MODEL
       );
 
-  const { data: savedMaterial, error: saveErr } = await adminClient
+  const usageMetadata = {
+    ...providerMetadata,
+    model_name: AI_MODEL,
+    task_type: taskType,
+    input_tokens: inputTokens,
+    output_tokens: outputTokens,
+    latency_ms: Date.now() - requestStartedAt,
+    quota_latency_ms: quotaLatencyMs,
+  };
+  const saved = openAi ? await adminClient.rpc('rpc_save_openai_material', {
+    p_user_id: authUserId, p_request_id: requestId, p_material_type: materialType, p_title: savedTitle,
+    p_content: normalizedContent, p_material_metadata: materialMetadata, p_usage_metadata: usageMetadata,
+  }) : await adminClient
     .from('teacher_materials')
     .insert({
       owner_user_id: authUserId,
@@ -1226,6 +1292,8 @@ serve(async (req) => {
     })
     .select('*')
     .single();
+  const { error: saveErr } = saved;
+  const savedMaterial = Array.isArray(saved.data) ? saved.data[0] : saved.data;
 
   if (saveErr || !savedMaterial) {
     console.error('[ai-teaching-assistant] save teacher_materials failed:', saveErr?.code);
@@ -1243,20 +1311,12 @@ serve(async (req) => {
   }
 
   // 12. Hoàn tất ghi nhận lượt AI thành công
-  const latencyMs = Date.now() - startedMs;
-  await adminClient.rpc('rpc_finalize_ai_usage', {
-    p_user_id: authUserId,
-    p_request_id: requestId,
-    p_final_status: 'succeeded',
-    p_metadata: {
-      model_name: AI_MODEL,
-      task_type: taskType,
-      input_tokens: inputTokens,
-      output_tokens: outputTokens,
-      latency_ms: latencyMs,
-      material_id: savedMaterial.id,
-    },
-  });
+  if (!openAi) {
+    await adminClient.rpc(settleRpc, {
+      p_user_id: authUserId, p_request_id: requestId, p_final_status: 'succeeded',
+      p_metadata: { ...usageMetadata, material_id: savedMaterial.id },
+    });
+  }
 
   return jsonResponse(
     200,

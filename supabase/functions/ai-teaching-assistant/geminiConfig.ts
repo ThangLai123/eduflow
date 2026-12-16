@@ -27,12 +27,6 @@ export function buildGeminiGenerateEndpoint(model: string, apiKey: string): stri
   )}`;
 }
 
-export function buildGeminiModelsListEndpoint(apiKey: string): string {
-  return `https://generativelanguage.googleapis.com/${GEMINI_API_VERSION}/models?key=${encodeURIComponent(
-    apiKey
-  )}`;
-}
-
 export function buildGeminiGenerationConfig(
   model: string,
   maxOutputTokens: number,

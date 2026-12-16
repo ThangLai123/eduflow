@@ -23,7 +23,8 @@ import type {
 } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { clearActiveDraftExamId } from '../../services/examStorageService';
-import { generateMatrixFromQuestions } from '../../services/geminiExamService';
+import { generateMatrixFromQuestions } from '../../services/examMatrixService';
+import { requestAuxiliaryAi } from '../../services/aiAuxiliaryService';
 import { SharedQuestionSelectorModal } from '../SharedQuestionSelectorModal';
 import { ExamCreatedSuccessModal } from './ExamCreatedSuccessModal';
 import { exportExamToWord } from '../../utils/examDocxExporter';
@@ -89,6 +90,30 @@ export const FinalizeExamUnifiedView: React.FC<FinalizeExamUnifiedViewProps> = (
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [scaleConfirmed, setScaleConfirmed] = useState<boolean>(false);
+  const [reviewingQuestion, setReviewingQuestion] = useState<string | null>(null);
+  const [answerReview, setAnswerReview] = useState<{ question: ExamQuestion; message: string } | null>(null);
+
+  const reviewAnswer = async (question: ExamQuestion) => {
+    if (!user || reviewingQuestion) return;
+    setReviewingQuestion(question.id);
+    setAnswerReview(null);
+    try {
+      const result = await requestAuxiliaryAi<{
+        verdict: 'consistent' | 'needs_review' | 'insufficient'; explanation: string;
+      }>('assessment.review_answer', {
+        questionText: question.questionText, options: question.options,
+        correctAnswer: question.subQuestions?.length
+          ? question.subQuestions.map((sub) => sub.statement + ' — ' + sub.correctAnswer).join('\n')
+          : question.correctAnswer,
+      });
+      const verdicts = { consistent: 'Có vẻ phù hợp', needs_review: 'Cần kiểm tra lại', insufficient: 'Chưa đủ dữ kiện' };
+      setAnswerReview({ question, message: verdicts[result.verdict] + '. ' + result.explanation });
+    } catch (error) {
+      setAnswerReview({ question, message: error instanceof Error ? error.message : 'Không thể soát đáp án.' });
+    } finally {
+      setReviewingQuestion(null);
+    }
+  };
 
   // 6. Kéo-thả
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -821,6 +846,12 @@ export const FinalizeExamUnifiedView: React.FC<FinalizeExamUnifiedViewProps> = (
                 </div>
 
                 <p className="text-xs text-slate-800 font-medium">{q.questionText}</p>
+                <button type="button" disabled={!user || reviewingQuestion !== null}
+                  onClick={() => void reviewAnswer(q)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-primary disabled:opacity-50">
+                  {reviewingQuestion === q.id ? 'Đang soát đáp án…' : 'Soát đáp án bằng AI'}
+                </button>
+                {answerReview?.question === q && <p role="status" className="text-xs text-slate-700">{answerReview.message}</p>}
 
                 {q.type === 'mcq' && (
                   <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">

@@ -266,6 +266,52 @@ describe('EduFlow V2 Phase 04C – Smart Assessment Hybrid (PLUS)', () => {
     }
   });
 
+  it('keeps the grade 6 integer exam at 20 questions, 45 minutes and 10 points with full or partial bank coverage', async () => {
+    const baseQuestion = makeBankPool()[0];
+    const title = 'Phép cộng và phép trừ số nguyên';
+    const pool = Array.from({ length: 20 }, (_, i): QuestionBankItem => ({
+      ...baseQuestion, id: 'int-' + i, grade: '6', topic: title, lesson: title,
+      level: i < 6 ? 'recognition' : i < 14 ? 'understanding' : 'application',
+      questionText: 'Tính ' + (i + 1) + ' - 10.',
+      options: ['A. ' + (i - 9), 'B. ' + (i - 8), 'C. ' + (i - 7), 'D. ' + (i - 6)],
+      correctAnswer: 'A', solutionExplanation: 'Trừ 10 bằng cộng số đối của 10.',
+    }));
+    const config = makeBaseConfig({
+      title, grade: 'Lớp 6', topic: title, lessonTitle: title, assessmentScope: title,
+      requiredOutcomes: 'Thực hiện phép cộng và phép trừ số nguyên',
+      durationMinutes: 45, totalQuestions: 20, cognitiveCounts: { recognition: 6, understanding: 8, application: 6 },
+    });
+    let calls = 0;
+    const mockClient = {
+      auth: { getSession: async () => ({ data: { session: { user: { id: crypto.randomUUID() } } }, error: null }) },
+      functions: {
+        invoke: async (_name: string, args: { body: { input: { missingSlots: Array<{ count: number; level: string }> } } }) => {
+          calls++;
+          expect(args.body.input.missingSlots.reduce((total, slot) => total + slot.count, 0)).toBe(2);
+          return {
+            data: { success: true, questions: pool.slice(18).map((q) => ({
+              ...q, type: 'mcq', points: 0.5,
+            })) },
+            error: null,
+          };
+        },
+      },
+    };
+    const full = await generateSmartAssessment({ config, bankPool: pool, customClient: mockClient as never });
+    expect(full.ok).toBe(true);
+    expect(calls).toBe(0);
+    const partial = await generateSmartAssessment({ config, bankPool: pool.slice(0, 18), customClient: mockClient as never });
+    expect(calls).toBe(1);
+    expect(partial.ok).toBe(true);
+    if (!partial.ok) throw new Error(partial.message);
+    const exam = partial.data;
+    expect(exam.questions).toHaveLength(20);
+    expect(exam.durationMinutes).toBe(45);
+    expect(exam.questions.filter((q) => q.source === 'shared_bank')).toHaveLength(18);
+    expect(exam.questions.filter((q) => q.source === 'ai_generated')).toHaveLength(2);
+    expect(validateExamQuestionsAndScores(exam.questions, 10).valid).toBe(true);
+  });
+
   it('converts Quick Questions into Exam snapshots (skipping oral, adding rubric to open_ended) and shuffles variant accurately', () => {
     const items: QuickQuestionItem[] = [
       {

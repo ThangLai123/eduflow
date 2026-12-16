@@ -64,7 +64,7 @@ import {
 } from '../utils/schoolStatsCalculator';
 import {
   generateRuleBasedCommentary,
-  generateExternalAiCommentary
+  generateLearningCommentary
 } from '../utils/aiCommentaryGenerator';
 import {
   readExcelWorkbook,
@@ -197,14 +197,6 @@ export const AnalyticsView: React.FC = () => {
   // AI Hỗ trợ phân tích & nhận xét
   const [aiCommentary, setAiCommentary] = useState<string>('');
   const [isAiLoading, setIsAiLoading] = useState(false);
-  const [aiApiKey, setAiApiKey] = useState<string>(() => {
-    try {
-      return sessionStorage.getItem('eduflow_ai_api_key') || '';
-    } catch {
-      return '';
-    }
-  });
-  const [showApiKeyInput, setShowApiKeyInput] = useState(false);
   const [aiProviderNote, setAiProviderNote] = useState<string>('Phân tích Quy tắc Chuyên môn EduFlow (Quy tắc thống kê chuẩn)');
 
   // File đang mở rộng cấu hình chi tiết ở Khu vực 2
@@ -914,40 +906,30 @@ export const AnalyticsView: React.FC = () => {
   }, [schoolWideStats, isConfirmedGrades, reportScope, selectedGrade, selectedClass, analysisMode]);
 
   // Tạo / Làm mới nhận xét với AI (hoặc quy tắc thông minh)
+  const commentaryRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => commentaryRequest.current?.abort(), [schoolWideStats, reportScope, selectedGrade, selectedClass]);
+
   const handleGenerateAiCommentary = async () => {
-    if (!schoolWideStats) return;
+    if (!schoolWideStats || isAiLoading) return;
+    const request = new AbortController();
+    commentaryRequest.current = request;
     setIsAiLoading(true);
     try {
       const targetName = reportScope === 'grade' ? selectedGrade : reportScope === 'class' ? selectedClass : undefined;
-      if (aiApiKey.trim()) {
-        const res = await generateExternalAiCommentary(schoolWideStats, aiApiKey, reportScope, targetName);
-        setAiCommentary(res.fullMarkdown);
-        setAiProviderNote(res.providerNote);
-        setStatusNotice({ type: 'info', message: 'Đã tạo nhận xét với AI Google Gemini thành công (bảo mật: chỉ gửi số liệu tổng hợp).' });
-      } else {
-        const res = generateRuleBasedCommentary(schoolWideStats, reportScope, targetName);
-        setAiCommentary(res.fullMarkdown);
-        setAiProviderNote(res.providerNote);
-        setStatusNotice({ type: 'info', message: 'Đã cập nhật nhận xét phân tích chuyên môn chuẩn xác theo số liệu.' });
-      }
-    } catch (err: any) {
-      setStatusNotice({ type: 'error', message: `Lỗi tạo nhận xét: ${err.message}` });
+      const res = await generateLearningCommentary(schoolWideStats, reportScope, targetName, request.signal);
+      if (request.signal.aborted) return;
+      setAiCommentary(res.fullMarkdown);
+      setAiProviderNote(res.providerNote);
+    } catch (err) {
+      if (!request.signal.aborted) setStatusNotice({ type: 'error', message: err instanceof Error ? err.message : 'Không tạo được nhận xét AI.' });
     } finally {
-      setIsAiLoading(false);
+      if (commentaryRequest.current === request) {
+        commentaryRequest.current = null;
+        setIsAiLoading(false);
+      }
     }
   };
 
-  // Lưu API Key vào sessionStorage
-  const handleSaveApiKey = (key: string) => {
-    setAiApiKey(key);
-    try {
-      sessionStorage.setItem('eduflow_ai_api_key', key);
-    } catch {
-      // Bỏ qua lỗi lưu sessionStorage nếu private mode
-    }
-  };
-
-  // Cấu hình ngưỡng phân nhóm điểm tham khảo
   const handleSaveCutoffs = () => {
     if (tempCutoffs.xuatSacMin <= tempCutoffs.gioiMin ||
         tempCutoffs.gioiMin <= tempCutoffs.khaMin ||
@@ -2725,62 +2707,15 @@ export const AnalyticsView: React.FC = () => {
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setShowApiKeyInput(!showApiKeyInput)}
-                      className="inline-flex items-center gap-1 rounded-md border border-border bg-white px-2 py-1 text-2xs font-medium text-textSecondary hover:bg-slate-50 transition"
-                      title="Cấu hình Google Gemini API Key để kích hoạt AI trực tuyến"
-                    >
-                      <Settings2 className="h-3 w-3 text-primary" />
-                      <span>{aiApiKey ? 'Đã có API Key' : 'Cấu hình Gemini'}</span>
-                    </button>
-
-                    <button
-                      type="button"
                       onClick={handleGenerateAiCommentary}
-                      disabled={isAiLoading}
+                      disabled={isAiLoading || !user}
                       className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-2xs font-bold text-white shadow-xs hover:bg-primary-hover active:scale-95 transition disabled:opacity-50"
                     >
                       <RefreshCw className={`h-3 w-3 ${isAiLoading ? 'animate-spin' : ''}`} />
-                      <span>{isAiLoading ? 'Đang phân tích...' : 'Làm mới nhận xét'}</span>
+                      <span>{isAiLoading ? 'Đang phân tích...' : 'Nhận xét bằng AI'}</span>
                     </button>
                   </div>
                 </div>
-
-                {/* Form nhập API Key (nếu người dùng muốn kết nối Gemini trực tiếp) */}
-                {showApiKeyInput && (
-                  <div className="rounded-lg bg-slate-50 border border-slate-200 p-2.5 space-y-2 text-2xs">
-                    <div className="flex items-center justify-between font-semibold text-textPrimary">
-                      <span>Cấu hình Google Gemini API (Tùy chọn)</span>
-                      <button
-                        type="button"
-                        onClick={() => setShowApiKeyInput(false)}
-                        className="text-textSecondary hover:text-textPrimary"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                    <div className="flex gap-2">
-                      <input
-                        type="password"
-                        value={aiApiKey}
-                        onChange={(e) => handleSaveApiKey(e.target.value)}
-                        placeholder="Nhập Gemini API Key (ví dụ: AIzaSy...)"
-                        className="flex-1 h-7 rounded border border-border bg-white px-2 text-2xs text-textPrimary font-mono"
-                      />
-                      {aiApiKey && (
-                        <button
-                          type="button"
-                          onClick={() => handleSaveApiKey('')}
-                          className="h-7 rounded border border-rose-200 bg-rose-50 px-2 text-2xs text-rose-700 font-semibold hover:bg-rose-100"
-                        >
-                          Xóa Key
-                        </button>
-                      )}
-                    </div>
-                    <p className="text-3xs text-textSecondary leading-relaxed">
-                      <strong>Bảo mật quyền riêng tư:</strong> Khi sử dụng AI trực tuyến, EduFlow chỉ gửi các chỉ số thống kê tổng hợp (tổng số học sinh, số lượng và tỷ lệ % từng nhóm), tuyệt đối <strong>KHÔNG</strong> gửi họ và tên, mã học sinh hay thông tin cá nhân ra ngoài. Nếu không nhập key, EduFlow dùng bộ quy tắc nhận xét tính trực tiếp từ số liệu, chạy trên máy.
-                    </p>
-                  </div>
-                )}
 
                 {/* Khung văn bản nhận xét cho phép BGH đọc và chỉnh sửa trước khi xuất Excel */}
                 <div className="space-y-1">

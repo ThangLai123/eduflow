@@ -37,7 +37,7 @@ import {
 } from '../../services/sharedQuestionBankService';
 import { useAuth } from '../../context/AuthContext';
 import { QuestionPreviewModal } from '../QuestionPreviewModal';
-import { generateMatrixFromQuestions } from '../../services/geminiExamService';
+import { generateMatrixFromQuestions } from '../../services/examMatrixService';
 import {
   getGradesForEducationLevel,
   getDefaultGradeForLevel

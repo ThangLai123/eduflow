@@ -10,7 +10,7 @@ import {
   type ExamSaveResult,
 } from '../services/examStorageService';
 import { cloneExamDraft, computeDraftSignature, computeTotalScore } from '../utils/examDraftUtils';
-import { generateMatrixFromQuestions } from '../services/geminiExamService';
+import { generateMatrixFromQuestions } from '../services/examMatrixService';
 
 /**
  * ============================================================================

@@ -145,7 +145,7 @@ export const POLICY_DOCUMENTS: PolicyDocumentEntry[] = [
       {
         heading: 'Vai trò hỗ trợ & giới hạn chuyên môn',
         bullets: [
-          'Trợ lý AI trên EduFlow (Google Gemini) chỉ đóng vai trò công cụ gợi ý bản nháp giáo án, kế hoạch tuần, lời giảng, câu hỏi nhanh và đề kiểm tra; KHÔNG thay thế vai trò chuyên môn của giáo viên và KHÔNG đảm bảo chính xác tuyệt đối 100%.',
+          'Trợ lý AI tạo bản dự thảo giáo án, kế hoạch tuần, lời giảng, câu hỏi, đề kiểm tra và nhận xét để giáo viên kiểm tra trước khi sử dụng.',
           'Giáo viên cần kiểm tra lại kiến thức, công thức toán/khoa học, đáp án và biểu điểm trước khi giảng dạy hoặc phát đề cho học sinh.',
         ],
       },
@@ -153,8 +153,8 @@ export const POLICY_DOCUMENTS: PolicyDocumentEntry[] = [
         heading: 'Hạn mức AI & bảo mật dữ liệu gửi AI',
         bullets: [
           'Hạn mức AI được tính theo ngày và theo tháng (múi giờ Việt Nam): BASIC 8 lượt/ngày – 40 lượt/tháng; PLUS 25 lượt/ngày – 180 lượt/tháng. Nếu máy chủ AI lỗi và không tạo được kết quả hợp lệ, hệ thống tự hoàn lại lượt sử dụng cho giáo viên.',
-          'EduFlow KHÔNG gửi danh sách học sinh, điểm số hay thông tin định danh học sinh đến dịch vụ AI. Giáo viên không nên tự nhập họ tên, số điện thoại, CCCD hay thông tin nhạy cảm của học sinh vào ô yêu cầu AI.',
-          'Chính sách nhà cung cấp AI (đối chiếu 26/11/2026): Phải vận hành trên Google Gemini API Paid Tier (có gắn thanh toán Google Cloud) để dữ liệu prompt không bị sử dụng huấn luyện mô hình.',
+          'Nhận xét trực tuyến chỉ dùng số liệu tổng hợp. OCR trực tuyến dùng vùng điểm đã cắt hoặc ảnh cột điểm có số thứ tự đã che họ tên. Giáo viên cần loại bỏ thông tin định danh trước khi gửi ảnh hoặc yêu cầu AI.',
+          'Yêu cầu qua OpenAI Responses API sử dụng store=false. Thời hạn lưu để giám sát lạm dụng và các ngoại lệ theo chính sách dữ liệu OpenAI áp dụng cho API Project.',
         ],
       },
     ],
@@ -169,7 +169,7 @@ export const POLICY_DOCUMENTS: PolicyDocumentEntry[] = [
         bullets: [
           'Dữ liệu lớp học và điểm số học sinh chỉ phục vụ trực tiếp việc nhập điểm, theo dõi kết quả và xuất bảng điểm của chính giáo viên quản lý lớp đó.',
           'Toàn bộ 25 bảng dữ liệu trên PostgreSQL bật Row Level Security (RLS), cách ly tuyệt đối theo tài khoản giáo viên (`auth.uid()`). Quản trị viên EduFlow không truy cập danh sách học sinh hay giáo án cá nhân nếu không có mục đích hỗ trợ hợp lệ.',
-          'Dữ liệu học sinh KHÔNG được chia sẻ với bên thứ ba cho mục đích quảng cáo và KHÔNG được gửi sang Google Gemini AI.',
+          'Họ tên và đối chiếu danh sách học sinh trong quy trình OCR được xử lý trên thiết bị. Giáo viên xác nhận từng dòng điểm trước khi nhập vào bảng điểm.',
         ],
       },
       {

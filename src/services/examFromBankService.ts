@@ -6,7 +6,7 @@ import type {
   ExamDifficultyDistribution
 } from '../types';
 import { calculateDiscreteQuestionCounts } from '../utils/discreteQuestionCalculator';
-import { generateMatrixFromQuestions } from './geminiExamService';
+import { generateMatrixFromQuestions } from './examMatrixService';
 import { isMatchingSubject } from '../utils/subjectHelper';
 
 export interface ExamGenerationFromBankOptions {
