@@ -60,8 +60,8 @@ describe('EduFlow V2 – Commercial Payment Controls & All 7 Flows', () => {
     ).toEqual({ allowed: true, mode: 'allowlist' });
   });
 
-  it('allows expired PLUS users to buy BASIC (Flow 6) and PLUS_TRIAL users to buy BASIC (Flow 7) cleanly', () => {
-    const basicPlan = SUBSCRIPTION_PLANS.find((p) => p.code === 'basic')!;
+  it('lets expired PLUS and PLUS trial users request a BASIC quote before checkout', () => {
+    const basicPlan = { ...SUBSCRIPTION_PLANS.find((p) => p.code === 'basic')!, priceMonthlyVnd: 99000 };
     // Expired PLUS -> PricingView normalizes currentPlanCode='free', currentExpiresAt=null
     const htmlExpiredPlus = renderToStaticMarkup(
       React.createElement(SubscriptionCheckoutView, {
@@ -80,7 +80,8 @@ describe('EduFlow V2 – Commercial Payment Controls & All 7 Flows', () => {
       })
     );
     expect(htmlExpiredPlus).not.toContain('Chờ hết hạn PLUS để đăng ký BASIC');
-    expect(htmlExpiredPlus).toContain('Thanh toán 99.000đ');
+    expect(htmlExpiredPlus).toContain('Đang tải báo giá');
+    expect(htmlExpiredPlus).not.toContain('Thanh toán 99.000đ');
 
     // PLUS Trial -> hasTemporaryOverride=true
     const htmlTrialBuyBasic = renderToStaticMarkup(
@@ -100,7 +101,8 @@ describe('EduFlow V2 – Commercial Payment Controls & All 7 Flows', () => {
       })
     );
     expect(htmlTrialBuyBasic).not.toContain('Chờ hết hạn PLUS để đăng ký BASIC');
-    expect(htmlTrialBuyBasic).toContain('Thanh toán 99.000đ');
+    expect(htmlTrialBuyBasic).toContain('Đang tải báo giá');
+    expect(htmlTrialBuyBasic).not.toContain('Thanh toán 99.000đ');
   });
 
   it('verifies Migration 14, 15, and 16 are synced in supabase/migrations and Migration 16 keeps public sales locked by default', () => {

@@ -95,7 +95,7 @@ export const POLICY_DOCUMENTS: PolicyDocumentEntry[] = [
         heading: 'Phương thức thanh toán & tự động kích hoạt',
         bullets: [
           'Thanh toán thực hiện qua chuyển khoản ngân hàng VietQR (tích hợp cổng thanh toán payOS). EduFlow KHÔNG lưu thông tin thẻ hay tài khoản ngân hàng và KHÔNG tự động trừ tiền gia hạn.',
-          'Giá gói dịch vụ được niêm yết công khai theo đúng bảng giá từ hệ thống (BASIC: 99.000 / 199.000 / 899.000 VND; PLUS: 199.000 / 399.000 / 1.899.000 VND cho chu kỳ 1 tháng / 3 tháng / 12 tháng).',
+          'Bảng giá công khai niêm yết bằng VND cho gói cá nhân và gói nhóm theo chu kỳ 1, 3 và 12 tháng. Báo giá trước khi tạo đơn thể hiện số tiền sau ưu đãi và khấu trừ. Đơn đã tạo giữ số tiền đã xác nhận trong thời hạn thanh toán.',
           'Hệ thống chỉ kích hoạt gói khi giao dịch chuyển khoản được máy chủ xác minh thành công qua webhook/đối soát payOS.',
         ],
       },
@@ -106,7 +106,7 @@ export const POLICY_DOCUMENTS: PolicyDocumentEntry[] = [
           'Không hỗ trợ hạ từ gói trả phí cao (PLUS) xuống gói thấp (BASIC) hoặc hủy quyền lợi đã thanh toán về FREE giữa kỳ; bạn có thể đăng ký BASIC sau khi gói PLUS hết hạn.',
           'Khi gia hạn cùng gói trước ngày hết hạn, thời hạn mới được cộng nối tiếp vào ngày hết hạn hiện tại (không làm mất ngày đã thanh toán).',
           'Khi gói hết hạn và không gia hạn, tài khoản tự động quay về quyền FREE; toàn bộ lớp học, điểm số, giáo án và đề thi cũ vẫn được bảo toàn nguyên vẹn.',
-          'Trường hợp giá trị BASIC còn lại lớn hơn chu kỳ PLUS chọn mua: hệ thống gợi ý chọn chu kỳ PLUS dài hơn (3 tháng hoặc 1 năm) để sử dụng trọn vẹn giá trị đã thanh toán và không xóa phần giá trị dư của khách hàng.',
+          'Khi giá trị gói đã trả còn lại bằng hoặc lớn hơn giá gói nâng cấp, gói hiện tại tiếp tục có hiệu lực. Bạn có thể chọn chu kỳ phù hợp nếu hệ thống đề xuất hoặc liên hệ EduFlow để được hỗ trợ.',
           'Trường hợp giao dịch đến muộn sau khi đơn hết hạn hoặc gói gốc thay đổi trong lúc chờ thanh toán: giao dịch vẫn được ghi nhận đầy đủ và chuyển sang trạng thái cần đối soát để hỗ trợ xử lý minh bạch, không làm mất tiền của giáo viên.',
           'Nghĩa vụ thuế và xuất hóa đơn điện tử (tham chiếu Nghị định 123/2020/NĐ-CP & Nghị định 70/2025/NĐ-CP): [Chờ Chủ dự án hoàn thiện quy trình xuất hóa đơn điện tử trước khi mở bán].',
         ],

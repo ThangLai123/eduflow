@@ -3,6 +3,7 @@
 // Reproduces the production sales configuration: group plans purchasable + approved, personal plans
 // NOT purchasable, global order_creation_enabled toggled. RLS/permissions use real `authenticated` sessions.
 import { buildDb } from './harness.mjs';
+import { readFileSync } from 'node:fs';
 
 process.on('uncaughtException', (e) => { console.error('UNCAUGHT', e.message); process.exit(2); });
 const db = await buildDb(process.argv[2], process.argv.slice(3));
@@ -223,6 +224,129 @@ const plusStillActive = (await eff(U.free4)).effective_plan_code;
 check('S6 PLUS group switched off: no new PLUS group orders, existing PLUS groups keep benefits', qClosed.checkout_allowed === false && plusStillActive === 'plus', JSON.stringify(qClosed).slice(0, 200));
 const qBasicOpen = await quote(U.racer, 'basic', 'monthly', 'group');
 check('S7 BASIC group still sellable independently', qBasicOpen.checkout_allowed === true);
+
+// Migration 20 is deliberately applied after orders and paid segments exist.
+await db.exec(`
+  UPDATE public.subscription_plans SET is_purchasable = true WHERE code IN ('basic', 'plus');
+  UPDATE public.subscription_group_plans SET is_purchasable = true WHERE plan_code = 'plus';
+  GRANT EXECUTE ON FUNCTION public.rpc_record_verified_payment_event(
+    text, text, text, bigint, text, text, integer, timestamptz, jsonb
+  ) TO anon, authenticated;
+`);
+const pendingKey = 'price-change-pending-order';
+const legacy = (await as(U.racer,
+  `SELECT public.create_subscription_order('plus', 'yearly', $1, 'new', NULL, NULL, 'group', 2199000) AS j`,
+  [pendingKey])).rows[0].j.order;
+const catalogue = async () => (await db.query(`
+  SELECT 'personal' AS scope, code, price_monthly_vnd m, price_quarterly_vnd q, price_yearly_vnd y
+  FROM public.subscription_plans
+  UNION ALL SELECT 'group', plan_code, price_monthly_vnd, price_quarterly_vnd, price_yearly_vnd
+  FROM public.subscription_group_plans ORDER BY 1, 2
+`)).rows;
+const commercialState = async () => (await db.query(`
+  SELECT jsonb_build_object(
+    'orders', (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM public.payment_orders t),
+    'subscriptions', (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM public.user_subscriptions t),
+    'segments', (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM public.subscription_paid_segments t),
+    'groups', (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM public.subscription_groups t),
+    'members', (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM public.subscription_group_members t),
+    'promotions', (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM public.promotions t)
+  ) AS state
+`)).rows[0].state;
+const backupPrices = await catalogue();
+const commercialBefore = JSON.stringify(await commercialState());
+await db.exec(readFileSync(new URL('../../supabase/migrations/proposed/20261216_20_v2_subscription_list_price_policy.sql', import.meta.url), 'utf8'));
+const expectedPrices = {
+  group: { basic: [139000, 329000, 1099000], plus: [249000, 599000, 1999000] },
+  personal: { basic: [99000, 199000, 699000], free: [0, 0, 0], plus: [199000, 399000, 1399000] },
+};
+const migrated = await catalogue();
+check('M20 catalogue publishes all five official price rows', migrated.length === 5 && migrated.every(
+  ({ scope, code, m, q, y }) => JSON.stringify([m, q, y]) === JSON.stringify(expectedPrices[scope][code]),
+));
+check('M20 orders, subscriptions, paid segments, groups, members and promotions unchanged',
+  JSON.stringify(await commercialState()) === commercialBefore);
+const audit = (await db.query(`
+  SELECT count(*)::int AS n FROM public.admin_activity_logs
+  WHERE reason LIKE 'Migration 20:%' AND before_state IS NOT NULL AND after_state IS NOT NULL
+`)).rows[0].n;
+check('M20 records all four changed prices in existing audit log', audit === 4);
+
+// Restore the backed-up prices in an isolated transaction. The legacy prices
+// predate the new constraints, so the recovery exercise includes reverting them.
+await db.exec(`
+  BEGIN;
+  ALTER TABLE public.subscription_plans DROP CONSTRAINT chk_v2_personal_list_prices;
+  ALTER TABLE public.subscription_group_plans DROP CONSTRAINT chk_v2_group_list_prices;
+  DROP TRIGGER trg_v2_personal_price_order ON public.subscription_plans;
+  DROP TRIGGER trg_v2_group_price_order ON public.subscription_group_plans;
+`);
+for (const { scope, code, m, q, y } of backupPrices) {
+  const table = scope === 'group' ? 'subscription_group_plans' : 'subscription_plans';
+  const column = scope === 'group' ? 'plan_code' : 'code';
+  await db.query(`UPDATE public.${table} SET price_monthly_vnd=$1, price_quarterly_vnd=$2, price_yearly_vnd=$3 WHERE ${column}=$4`, [m, q, y, code]);
+}
+check('M20 catalogue can be restored from its backup in isolation', JSON.stringify(await catalogue()) === JSON.stringify(backupPrices));
+await db.exec('ROLLBACK');
+check('M20 recovery exercise leaves the new catalogue active', JSON.stringify(await catalogue()) === JSON.stringify(migrated));
+
+const item = (await as(U.racer,
+  `SELECT public.create_subscription_order('plus', 'yearly', $1, 'new', NULL, NULL, 'group', 1999000) AS j`,
+  [pendingKey])).rows[0].j;
+check('M20 a pending payOS order can resume at the old snapshotted price',
+  item.idempotent_replay && item.order.id === legacy.id && item.order.amount_vnd === 2199000);
+const legacyActivation = await pay(item.order);
+check('M20 payOS reconciliation still activates at the old order amount', legacyActivation.act.ok);
+
+const credit = await quote(U.free3, 'plus', 'monthly', 'group');
+const blocked = await order(U.free3, 'plus', 'monthly', 'group');
+check('M20 legacy annual paid segment supplies credit and blocks a nonpositive payment',
+  credit.proration_credit_vnd > 1099000 && credit.raw_net_vnd < 0 && credit.final_amount_vnd === 0
+  && !blocked.ok && /CREDIT_EXCEEDS_TARGET/.test(blocked.err));
+check('M20 refusing the upgrade preserves the old entitlement', (await eff(U.free3)).effective_plan_code === 'basic');
+
+for (const [scope, plans] of Object.entries(expectedPrices)) {
+  for (const plan of ['basic', 'plus']) {
+    for (const [i, cycle] of ['monthly', 'quarterly', 'yearly'].entries()) {
+      const id = crypto.randomUUID();
+      await db.query(`INSERT INTO auth.users (id, email) VALUES ($1, $2)`, [id, `${id}@test.vn`]);
+      const price = plans[plan][i];
+      const q = await quote(id, plan, cycle, scope);
+      const purchase = await order(id, plan, cycle, scope);
+      const paid = purchase.ok && await pay(purchase.order);
+      const renewal = await order(id, plan, cycle, scope);
+      check(`M20 ${scope} ${plan} ${cycle}: quotes, new orders and renewals use ${price}`,
+        q.base_price_vnd === price && q.final_amount_vnd === price && purchase.order?.amount_vnd === price
+        && paid?.act.ok && renewal.order?.transaction_type === 'renewal' && renewal.order?.amount_vnd === price);
+      await db.query(
+        `UPDATE public.user_subscriptions SET status = 'expired', started_at = now() - interval '1 year',
+          expires_at = now() - interval '1 day', grace_until = NULL WHERE user_id = $1 AND status = 'active'`, [id],
+      );
+      const returningQuote = await quote(id, plan, cycle, scope);
+      check(`M20 ${scope} ${plan} ${cycle}: returning customer uses ${price}`,
+        returningQuote.action_type === 'new' && returningQuote.base_price_vnd === price && returningQuote.final_amount_vnd === price);
+    }
+  }
+}
+
+for (const [label, sql, code] of [
+  ['yearly must beat four quarters', "UPDATE public.subscription_plans SET price_yearly_vnd=796000 WHERE code='basic'", 'chk_v2_personal_list_prices'],
+  ['quarterly must beat three months', "UPDATE public.subscription_group_plans SET price_quarterly_vnd=417000 WHERE plan_code='basic'", 'chk_v2_group_list_prices'],
+  ['paid personal cannot have NULL price', "UPDATE public.subscription_plans SET price_quarterly_vnd=NULL WHERE code='plus'", 'chk_v2_personal_list_prices'],
+  ['group must cost more than personal', "UPDATE public.subscription_group_plans SET price_yearly_vnd=699000 WHERE plan_code='basic'", 'INVALID_PRICE_ORDER'],
+  ['PLUS must cost more than BASIC', "UPDATE public.subscription_plans SET price_monthly_vnd=99000,price_quarterly_vnd=199000,price_yearly_vnd=699000 WHERE code='plus'", 'INVALID_PRICE_ORDER'],
+]) {
+  let error;
+  try { await db.exec(sql); } catch (e) { error = e; }
+  check(`M20 validation: ${label}`, error?.message.includes(code));
+}
+const paymentRpcGrants = (await db.query(`
+  SELECT has_function_privilege('anon', sig, 'EXECUTE') AS anon,
+         has_function_privilege('authenticated', sig, 'EXECUTE') AS authenticated,
+         has_function_privilege('service_role', sig, 'EXECUTE') AS service
+  FROM (VALUES ('public.rpc_record_verified_payment_event(text,text,text,bigint,text,text,integer,timestamptz,jsonb)')) AS s(sig)
+`)).rows[0];
+check('M20 only the service role can reconcile a verified payment', !paymentRpcGrants.anon && !paymentRpcGrants.authenticated && paymentRpcGrants.service);
 
 console.log(results.join('\n'));
 console.log(`\nTOTAL: ${pass} passed, ${fail} failed`);

@@ -17,15 +17,16 @@ import { addCalendarMonthsUtc, calculateSubscriptionExpiry } from '../subscripti
 const ROOT_DIR = path.resolve(__dirname, '..', '..', '..');
 
 describe('EduFlow V2 Phase 05A – Subscription Commerce, Orders & Security', () => {
-  it('enforces exact official VND integer prices across FREE, BASIC, PLUS and 3 cycles', () => {
+  it('ships only the FREE price locally and keeps calendar-month billing', () => {
     const byCode = new Map(SUBSCRIPTION_PLANS.map((p) => [p.code, p]));
     expect(byCode.get('free')?.priceMonthlyVnd).toBe(0);
-    expect(byCode.get('basic')?.priceMonthlyVnd).toBe(99000);
-    expect(byCode.get('basic')?.priceQuarterlyVnd).toBe(199000);
-    expect(byCode.get('basic')?.priceYearlyVnd).toBe(899000);
-    expect(byCode.get('plus')?.priceMonthlyVnd).toBe(199000);
-    expect(byCode.get('plus')?.priceQuarterlyVnd).toBe(399000);
-    expect(byCode.get('plus')?.priceYearlyVnd).toBe(1899000);
+    for (const code of ['basic', 'plus'] as const) {
+      expect(byCode.get(code)).toMatchObject({
+        priceMonthlyVnd: null,
+        priceQuarterlyVnd: null,
+        priceYearlyVnd: null,
+      });
+    }
     expect(formatVndAmount(1899000)).toContain('1.899.000');
 
     // Calendar month edge cases (Feb, leap year, end of month)

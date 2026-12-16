@@ -1,14 +1,6 @@
 // ==============================================================================
-// EDUFLOW V2 – CẤU HÌNH GÓI DỊCH VỤ, BẢNG GIÁ CHÍNH THỨC & MÃ QUYỀN
-// ==============================================================================
-// - Single Source of Truth cho Pricing UI và mô hình Feature Entitlements.
-// - Bảng giá chính thức (số nguyên VND) do chủ dự án chốt:
-//     + FREE : 0 đ (miễn phí lâu dài)
-//     + BASIC: 99.000 đ (1 tháng) | 199.000 đ (3 tháng) | 899.000 đ (12 tháng)
-//     + PLUS : 199.000 đ (1 tháng) | 399.000 đ (3 tháng) | 1.899.000 đ (12 tháng)
-// - Trạng thái mở bán: giữ `is_purchasable = false` ở DB & "Chưa mở thanh toán"
-//   cho tới khi tích hợp cổng thanh toán ở Phase Payment.
-// - Lưu ý: Không gắn nhãn "Tiết kiệm nhất" hoặc "Giá tốt nhất" cho gói 1 năm.
+// EDUFLOW V2 – NỘI DUNG GÓI DỊCH VỤ & MÃ QUYỀN
+// Giá trả phí và trạng thái mở bán lấy từ Supabase.
 // ==============================================================================
 
 export type SubscriptionPlanCode = 'free' | 'basic' | 'plus';
@@ -153,9 +145,9 @@ export const SUBSCRIPTION_PLANS: PlanDefinition[] = [
     sortOrder: 1,
     inheritsFrom: 'free',
     pricingMode: 'fixed_vnd',
-    priceMonthlyVnd: 99000,
-    priceQuarterlyVnd: 199000,
-    priceYearlyVnd: 899000,
+    priceMonthlyVnd: null,
+    priceQuarterlyVnd: null,
+    priceYearlyVnd: null,
     availabilityStatus: 'coming_soon',
     ctaLabelGuest: 'Chưa mở thanh toán',
     ctaLabelAuthenticated: 'Chưa mở thanh toán',
@@ -184,9 +176,9 @@ export const SUBSCRIPTION_PLANS: PlanDefinition[] = [
     sortOrder: 2,
     inheritsFrom: 'basic',
     pricingMode: 'fixed_vnd',
-    priceMonthlyVnd: 199000,
-    priceQuarterlyVnd: 399000,
-    priceYearlyVnd: 1899000,
+    priceMonthlyVnd: null,
+    priceQuarterlyVnd: null,
+    priceYearlyVnd: null,
     availabilityStatus: 'coming_soon',
     ctaLabelGuest: 'Chưa mở thanh toán',
     ctaLabelAuthenticated: 'Chưa mở thanh toán',

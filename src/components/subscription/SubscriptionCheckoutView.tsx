@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import {
   BILLING_CYCLE_OPTIONS,
+  getPlanPriceForCycle,
   type BillingCycle,
   type PlanDefinition,
   type SubscriptionPlanCode,
@@ -38,10 +39,6 @@ import {
 import { createClientRequestId } from '../../services/lessonPlanService';
 import { PayosQrCheckoutPanel } from './PayosQrCheckoutPanel';
 import { PaymentResultView } from './PaymentResultView';
-import {
-  previewPromotionServer,
-  type ServerPromoPreviewResult,
-} from '../../services/promotionAndCmsService';
 import type { NavTab } from '../../types';
 
 interface SubscriptionCheckoutViewProps {
@@ -142,20 +139,18 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
   const [promoCodeInput, setPromoCodeInput] = useState('');
   const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
   const [promoChecking, setPromoChecking] = useState(false);
-  const [promoPreview, setPromoPreview] = useState<ServerPromoPreviewResult | null>(null);
   const [promoFeedback, setPromoFeedback] = useState<string | null>(null);
 
-  const [serverQuote, setServerQuote] = useState<UpgradeQuoteResult | null>(null);
-  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [receivedQuote, setServerQuote] = useState<UpgradeQuoteResult | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(true);
   const [quoteError, setQuoteError] = useState(false);
   const [quoteRetrySeed, setQuoteRetrySeed] = useState(0);
   const quoteSeqRef = useRef(0);
+  const serverQuote = receivedQuote?.targetPlanCode === plan.code &&
+    receivedQuote.billingCycle === billingCycle && receivedQuote.subscriptionScope === scope
+    ? receivedQuote : null;
 
-  const resolvedAmountVnd = useMemo(() => {
-    if (billingCycle === 'monthly') return plan.priceMonthlyVnd ?? 0;
-    if (billingCycle === 'quarterly') return plan.priceQuarterlyVnd ?? 0;
-    return plan.priceYearlyVnd ?? 0;
-  }, [plan, billingCycle]);
+  const resolvedAmountVnd = getPlanPriceForCycle(plan, billingCycle);
 
   const durationMonths = BILLING_CYCLE_MONTHS[billingCycle];
   const cycleLabel =
@@ -173,6 +168,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
       if (plan.code !== 'basic' && plan.code !== 'plus') return;
       const seq = ++quoteSeqRef.current;
       setQuoteLoading(true);
+      setPromoChecking(false);
       setQuoteError(false);
 
       const res = await getMyUpgradeQuote({
@@ -199,15 +195,9 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
       }
 
       setServerQuote(null);
-      if (!res.ok && res.errorCode === 'RPC_NOT_DEPLOYED' && !isUpgradeIntent && !isGroup) {
-        // Fallback chỉ cho đăng ký mới/gia hạn ở môi trường chưa triển khai báo giá nâng cấp;
-        // tuyệt đối KHÔNG fallback sang nguyên giá PLUS cho luồng nâng cấp BASIC -> PLUS.
-        setQuoteError(false);
-        return;
-      }
       setQuoteError(true);
     },
-    [plan.code, isUpgradeIntent, isGroup, scope]
+    [plan.code, scope]
   );
 
   useEffect(() => {
@@ -216,35 +206,26 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
 
   const isUpgradeFromActiveBasic =
     serverQuote?.actionType === 'upgrade' || isUpgradeIntent;
-  const hasMissingGroupQuote = isGroup && !quoteLoading && !serverQuote;
 
   const isDowngradeFromActivePlus = serverQuote
     ? serverQuote.blockCode === 'DOWNGRADE_NOT_SUPPORTED'
     : !hasTemporaryOverride && currentPlanCode === 'plus' && plan.code === 'basic' && Boolean(currentExpiresAt);
 
   const hasValidQuote = Boolean(serverQuote && serverQuote.ok && !quoteError);
-  const hasMissingRequiredUpgradeQuote = Boolean(
-    isUpgradeFromActiveBasic && (quoteError || (!quoteLoading && !hasValidQuote))
-  );
+  const hasMissingQuote = !quoteLoading && !hasValidQuote;
+  const missingQuoteMessage = isUpgradeFromActiveBasic
+    ? 'Chưa thể tính chi phí nâng cấp. Vui lòng thử lại.'
+    : 'Chưa thể lấy báo giá thanh toán. Vui lòng thử lại.';
 
   const effectiveBasePriceVnd = serverQuote?.basePriceVnd ?? resolvedAmountVnd;
-  const effectivePromoDiscountVnd = serverQuote
-    ? serverQuote.promoDiscountVnd
-    : !isUpgradeFromActiveBasic && promoPreview?.applied
-      ? promoPreview.discountAmountVnd
-      : 0;
+  const effectivePromoDiscountVnd = serverQuote?.promoDiscountVnd ?? 0;
   const effectiveProrationCreditVnd = serverQuote?.prorationCreditVnd ?? 0;
-  const effectiveFinalAmountVnd = serverQuote
-    ? serverQuote.finalAmountVnd
-    : !isUpgradeFromActiveBasic && promoPreview && promoPreview.ok && promoPreview.applied
-      ? promoPreview.finalAmountVnd
-      : resolvedAmountVnd;
+  const effectiveFinalAmountVnd = serverQuote?.finalAmountVnd ?? 0;
 
   const isQuoteBlocked = Boolean(
     isDowngradeFromActivePlus ||
-    quoteError ||
-    hasMissingRequiredUpgradeQuote ||
-    hasMissingGroupQuote ||
+    !hasValidQuote ||
+    promoChecking ||
     (serverQuote && !serverQuote.eligible) ||
     serverQuote?.hasPendingConflict
   );
@@ -258,7 +239,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
         eligibility: checkoutEligibility,
         planCode: plan.code,
         billingCycle,
-        amountVnd: effectiveFinalAmountVnd > 0 ? effectiveFinalAmountVnd : resolvedAmountVnd,
+        amountVnd: effectiveFinalAmountVnd > 0 ? effectiveFinalAmountVnd : resolvedAmountVnd ?? 0,
         scope,
       }),
     [
@@ -274,9 +255,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
     ]
   );
 
-  const effectiveCheckoutAllowed = serverQuote
-    ? Boolean(serverQuote.ok && serverQuote.eligible && serverQuote.checkoutAllowed)
-    : checkoutAccess.allowed;
+  const effectiveCheckoutAllowed = Boolean(hasValidQuote && serverQuote?.eligible && serverQuote.checkoutAllowed);
   const effectiveCheckoutMode: 'public' | 'allowlist' | 'locked' = !effectiveCheckoutAllowed
     ? 'locked'
     : checkoutAccess.mode === 'allowlist' || !isPurchasable
@@ -285,11 +264,13 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
 
   const handleCycleChange = (nextCycle: BillingCycle) => {
     if (nextCycle === billingCycle) return;
+    ++quoteSeqRef.current;
+    setQuoteLoading(true);
+    setServerQuote(null);
     onChangeBillingCycle(nextCycle);
     setIdempotencyKey(createClientRequestId());
     setErrorMessage(null);
     setCreatedOrder(null);
-    setPromoPreview(null);
     if (!appliedPromoCode) {
       setPromoFeedback(null);
     }
@@ -344,28 +325,6 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
       return;
     }
 
-    if (!quoteRes.ok && quoteRes.errorCode === 'RPC_NOT_DEPLOYED' && !isUpgradeFromActiveBasic && !isGroup) {
-      const res = await previewPromotionServer({
-        planCode: plan.code,
-        billingCycle,
-        promotionCode: normalized,
-        fallbackOriginalAmountVnd: resolvedAmountVnd,
-      });
-      if (seq !== quoteSeqRef.current) return;
-      setPromoChecking(false);
-      if (!res.ok || !res.applied) {
-        setPromoPreview(null);
-        setAppliedPromoCode(null);
-        setPromoFeedback(res.message || 'Mã ưu đãi không hợp lệ.');
-        return;
-      }
-      setPromoPreview(res);
-      setAppliedPromoCode(normalized);
-      setIdempotencyKey(createClientRequestId());
-      setPromoFeedback(`Đã áp dụng ưu đãi "${res.promotionName}" (-${formatVndAmount(res.discountAmountVnd)}).`);
-      return;
-    }
-
     setPromoChecking(false);
     setServerQuote(null);
     setQuoteError(true);
@@ -373,9 +332,11 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
   };
 
   const handleRemovePromoCode = () => {
+    ++quoteSeqRef.current;
+    setQuoteLoading(true);
+    setServerQuote(null);
     setPromoCodeInput('');
     setAppliedPromoCode(null);
-    setPromoPreview(null);
     setPromoFeedback(null);
     setIdempotencyKey(createClientRequestId());
     setQuoteRetrySeed((v) => v + 1);
@@ -387,8 +348,8 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
       setErrorMessage('Bạn có thể đăng ký BASIC sau khi gói PLUS hết hạn.');
       return;
     }
-    if (quoteError || ((isUpgradeFromActiveBasic || isGroup) && !hasValidQuote)) {
-      setErrorMessage('Chưa thể tính chi phí nâng cấp. Vui lòng thử lại.');
+    if (!serverQuote || !hasValidQuote || quoteLoading || promoChecking) {
+      setErrorMessage(missingQuoteMessage);
       return;
     }
     if (serverQuote && !serverQuote.eligible) {
@@ -419,25 +380,19 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
       billingCycle,
       requestType: effectiveReqType,
       idempotencyKey,
-      promotionCode: serverQuote?.promoApplied
-        ? serverQuote.promotionCode
-        : promoPreview?.applied
-          ? promoPreview.promotionCode
-          : appliedPromoCode,
-      promotionId: serverQuote?.promoApplied
-        ? serverQuote.promotionId
-        : promoPreview?.applied
-          ? promoPreview.promotionId
-          : null,
+      promotionCode: serverQuote.promoApplied ? serverQuote.promotionCode : null,
+      promotionId: serverQuote.promoApplied ? serverQuote.promotionId : null,
       scope,
       // Chỉ để máy chủ phát hiện báo giá đã thay đổi; số tiền thu luôn do máy chủ tính lại
-      expectedAmountVnd: serverQuote?.ok && serverQuote.eligible ? serverQuote.finalAmountVnd : null,
+      expectedAmountVnd: serverQuote.finalAmountVnd,
     });
     setSubmitting(false);
 
     if (!res.ok) {
       setErrorMessage(res.message);
       if (res.errorCode === 'QUOTE_CHANGED') {
+        setQuoteLoading(true);
+        setServerQuote(null);
         setIdempotencyKey(createClientRequestId());
         setQuoteRetrySeed((v) => v + 1);
       }
@@ -511,11 +466,15 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
         >
           {effectiveCheckoutAllowed ? <ShieldCheck className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
           <span>
-            {effectiveCheckoutAllowed
-              ? effectiveCheckoutMode === 'allowlist'
-                ? 'Sẵn sàng thanh toán (Allowlist)'
-                : 'Sẵn sàng thanh toán payOS'
-              : 'Chưa mở thanh toán'}
+            {quoteLoading
+              ? 'Đang tải báo giá'
+              : hasMissingQuote
+                ? 'Chưa có báo giá'
+                : effectiveCheckoutAllowed
+                  ? effectiveCheckoutMode === 'allowlist'
+                    ? 'Sẵn sàng thanh toán (Allowlist)'
+                    : 'Sẵn sàng thanh toán payOS'
+                  : 'Chưa mở thanh toán'}
           </span>
         </span>
       </div>
@@ -671,7 +630,7 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
                 {promoFeedback && (
                   <p
                     className={`text-[11px] font-medium ${
-                      (serverQuote?.promoApplied || promoPreview?.applied) ? 'text-emerald-700' : 'text-rose-700'
+                      serverQuote?.promoApplied ? 'text-emerald-700' : 'text-rose-700'
                     }`}
                   >
                     {promoFeedback}
@@ -682,15 +641,15 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
               {/* Chi tiết chi phí */}
               <div className="space-y-1.5 border-t border-slate-200 pt-2">
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-600">Giá gói {plan.code.toUpperCase()}</span>
+                  <span className="text-slate-600">Giá niêm yết {plan.code.toUpperCase()}</span>
                   <span className="font-semibold text-slate-900 tabular-nums">
-                    {formatVndAmount(effectiveBasePriceVnd)}
+                    {effectiveBasePriceVnd === null ? '—' : formatVndAmount(effectiveBasePriceVnd)}
                   </span>
                 </div>
 
                 {(isUpgradeFromActiveBasic || effectiveProrationCreditVnd > 0) && (
                   <div className="flex justify-between gap-2 text-primary font-semibold">
-                    <span>Khấu trừ BASIC</span>
+                    <span>Khấu trừ gói hiện tại</span>
                     <span className="tabular-nums">
                       {quoteLoading
                         ? 'Đang tính...'
@@ -741,19 +700,18 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
                 <span className="text-lg font-extrabold text-primary tabular-nums">
                   {quoteLoading
                     ? 'Đang tính...'
-                    : hasMissingRequiredUpgradeQuote
+                    : !hasValidQuote || !serverQuote?.eligible || promoChecking
                       ? '—'
                       : formatVndAmount(effectiveFinalAmountVnd)}
                 </span>
               </div>
 
-              {/* Cảnh báo khi báo giá nâng cấp lỗi / chưa tải được (tuyệt đối không hiện nguyên giá PLUS) */}
-              {hasMissingRequiredUpgradeQuote && !quoteLoading && (
+              {hasMissingQuote && (
                 <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] flex items-center justify-between gap-2">
                   <div className="flex items-start gap-1.5">
                     <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                     <span className="font-semibold">
-                      Chưa thể tính chi phí nâng cấp. Vui lòng thử lại.
+                      {missingQuoteMessage}
                     </span>
                   </div>
                   <button
@@ -799,9 +757,12 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
                   <p className="font-bold">{serverQuote.message}</p>
                   {serverQuote.unusedExcessCreditVnd > 0 && (
                     <p className="text-amber-800">
-                      Giá trị BASIC còn dư ước tính:{' '}
-                      <strong>{formatVndAmount(serverQuote.unusedExcessCreditVnd)}</strong> (giá trị này không bị xóa).
+                      Giá trị còn dư ước tính{' '}
+                      <strong>{formatVndAmount(serverQuote.unusedExcessCreditVnd)}</strong>.
                     </p>
+                  )}
+                  {serverQuote.suggestedBillingCycles.length === 0 && (
+                    <p className="text-amber-800">Gói hiện tại vẫn có hiệu lực. Liên hệ EduFlow để được hỗ trợ nâng cấp.</p>
                   )}
                 </div>
               </div>
@@ -865,10 +826,10 @@ export const SubscriptionCheckoutView: React.FC<SubscriptionCheckoutViewProps> =
             <span>
               {isDowngradeFromActivePlus
                 ? 'Chờ hết hạn PLUS để đăng ký BASIC'
-                : quoteLoading
+                : quoteLoading || promoChecking
                   ? 'Đang tính...'
-                  : hasMissingRequiredUpgradeQuote
-                    ? 'Chưa thể tính chi phí nâng cấp'
+                  : hasMissingQuote
+                    ? 'Chưa có báo giá'
                     : serverQuote && !serverQuote.eligible
                       ? 'Chọn chu kỳ phù hợp để nâng cấp'
                       : serverQuote?.hasPendingConflict
