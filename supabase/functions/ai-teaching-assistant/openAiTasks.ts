@@ -1,13 +1,13 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import {
-  asObject, callOpenAi, checkOpenAiModels, chooseOpenAiModel, estimateMaxMicrousd, getAllowedRoutes, integer,
-  isOpenAiModel, list, object, OpenAiError, openAiMessage, OPENAI_TASKS, text,
+  asObject, callOpenAi, chooseOpenAiRoute, estimateMaxMicrousd, getAllowedRoutes, integer,
+  isOpenAiModel, list, listOpenAiModels, object, OpenAiError, openAiMessage, OPENAI_TASKS, supportsEffort, text,
   type ApprovedRoutes, type OpenAiRequest, type OpenAiTask,
 } from '../_shared/ai/openai.ts';
 import { mapQuotaDenial } from '../_shared/quota/quotaReasons.ts';
 
 export const aiEnv = (name: string) => Deno.env.get(name);
-export const selectedProvider = () => (aiEnv('AI_PROVIDER')?.trim() || 'unconfigured');
+export const selectedProvider = () => (aiEnv('AI_PROVIDER')?.trim() || 'gemini');
 const budget = (key: string) => {
   const dollars = Number(aiEnv(key));
   const micros = Math.floor(dollars * 1_000_000);
@@ -19,17 +19,20 @@ const limits = () => ({
 
 export async function getOpenAiRoutes(db: SupabaseClient) {
   const [routes, approvals] = await Promise.all([
-    db.from('ai_model_routes').select('task, model'),
-    db.from('ai_approved_model_routes').select('task, model'),
+    db.from('ai_model_routes').select('task, model, reasoning_effort, max_output_tokens'),
+    db.from('ai_approved_model_routes').select('task, model, reasoning_efforts, min_output_tokens, max_output_tokens'),
   ]);
   if (routes.error || approvals.error) throw new OpenAiError('AI_NOT_CONFIGURED', 503);
   const approved: ApprovedRoutes = {};
-  for (const { task, model } of approvals.data ?? []) {
+  for (const { task, model, reasoning_efforts, min_output_tokens, max_output_tokens } of approvals.data ?? []) {
     if (typeof task === 'string' && Object.hasOwn(OPENAI_TASKS, task) && isOpenAiModel(model)) {
-      (approved[task as OpenAiTask] ??= []).push(model);
+      const efforts = (Array.isArray(reasoning_efforts) ? reasoning_efforts : []).filter((effort) => supportsEffort(model, effort));
+      if (efforts.length) (approved[task as OpenAiTask] ??= []).push({ model, efforts,
+        minOutput: min_output_tokens, maxOutput: max_output_tokens });
     }
   }
-  return { routes: Object.fromEntries((routes.data ?? []).map(({ task, model }) => [task, model])), approved };
+  return { routes: Object.fromEntries((routes.data ?? []).map(({ task, model, reasoning_effort, max_output_tokens }) =>
+    [task, { model, reasoningEffort: reasoning_effort, maxOutputTokens: max_output_tokens }])), approved };
 }
 
 export async function resolveOpenAiRequest(db: SupabaseClient, task: OpenAiTask) {
@@ -37,21 +40,23 @@ export async function resolveOpenAiRequest(db: SupabaseClient, task: OpenAiTask)
   const { daily, monthly } = limits();
   if (!apiKey || !daily || !monthly) throw new OpenAiError('AI_NOT_CONFIGURED', 503);
   const { routes, approved } = await getOpenAiRoutes(db);
-  const model = chooseOpenAiModel(task, routes, aiEnv, approved);
-  if (!model) throw new OpenAiError('AI_PROVIDER_MODEL', 503);
-  return { apiKey, model };
+  const route = chooseOpenAiRoute(task, routes, approved);
+  if (!route) throw new OpenAiError('AI_PROVIDER_MODEL', 503);
+  return { apiKey, ...route };
 }
 
 export async function runBudgetedOpenAi(db: SupabaseClient, uid: string, request: OpenAiRequest) {
   const { daily, monthly } = limits();
-  const max = estimateMaxMicrousd(request);
+  const configured = { ...request, cacheMode: !request.image && aiEnv('OPENAI_PROMPT_CACHE_TASKS')?.split(',')
+    .map((task) => task.trim()).includes(request.task) ? 'implicit' as const : 'explicit' as const };
+  const max = estimateMaxMicrousd(configured);
   const { data, error } = await db.rpc('rpc_hold_openai_budget', {
     p_user_id: uid, p_request_id: request.requestId, p_max_microusd: max,
     p_daily_microusd: daily, p_monthly_microusd: monthly,
   });
   if (error) throw new OpenAiError('AI_NOT_CONFIGURED', 503);
   if (data !== 'OK') throw new OpenAiError(String(data), data === 'AI_RATE_LIMIT' ? 429 : 503);
-  return callOpenAi(request);
+  return callOpenAi(configured);
 }
 
 type Reply = (status: number, payload: Record<string, unknown>) => Response;
@@ -61,13 +66,22 @@ export async function replyWithAiStatus(caller: SupabaseClient, admin: SupabaseC
   try {
     const { routes, approved } = await getOpenAiRoutes(admin);
     const apiKey = aiEnv('OPENAI_API_KEY')?.trim() ?? '';
-    const modelOptions = getAllowedRoutes(aiEnv, approved);
-    const effective = Object.keys(OPENAI_TASKS).map((task) => chooseOpenAiModel(task as OpenAiTask, routes, aiEnv, approved));
-    const connected = checkModels && apiKey
-      ? !effective.includes(null) && await checkOpenAiModels(apiKey, effective.filter((model) => model !== null))
-      : null;
+    const modelOptions = getAllowedRoutes(approved);
+    const effective = Object.keys(OPENAI_TASKS).map((task) => chooseOpenAiRoute(task as OpenAiTask, routes, approved));
+    const effectiveModels = [...new Set(effective.flatMap((route) => route ? [route.model] : []))];
+    const catalog = checkModels && apiKey ? await listOpenAiModels(apiKey) : null;
+    const supportedModels = catalog?.status === 200 ? catalog.models.filter(isOpenAiModel) : [];
+    const connected = checkModels && apiKey ? catalog?.status === 200 : null;
+    const environment = limits();
+    const { data: budgetStatus, error: budgetError } = await admin.rpc('rpc_openai_budget_status', {
+      p_daily_microusd: environment.daily, p_monthly_microusd: environment.monthly,
+    });
+    if (budgetError) throw new OpenAiError('AI_NOT_CONFIGURED', 503);
     return reply(200, { success: true, provider: selectedProvider(), keyConfigured: Boolean(apiKey),
-      routes, modelOptions, budgetsMicrousd: limits(), connected });
+      routes, modelOptions, budget: budgetStatus, connected,
+      projectModels: connected ? supportedModels : null,
+      projectModelCount: connected ? catalog!.models.length : null,
+      inaccessibleRoutes: connected ? effectiveModels.filter((model) => !supportedModels.includes(model)) : [] });
   } catch {
     return reply(503, { success: false, errorCode: 'AI_NOT_CONFIGURED', message: 'Cấu hình model chưa khả dụng.' });
   }
@@ -130,7 +144,7 @@ export function prepareAuxiliary(task: AuxiliaryTask, raw: unknown) {
     !input.questionText.trim() || !input.correctAnswer.trim() || input.questionText.length > 4000 || input.correctAnswer.length > 2000) return null;
   const options = Array.isArray(input.options) ? input.options.filter((opt): opt is string => typeof opt === 'string').slice(0, 8).map((opt) => opt.slice(0, 600)) : [];
   return {
-    prompt: 'Soát đáp án đề kiểm tra. Kiểm tra phép tính và lý do, chỉ ra nếu nhiều lựa chọn cùng đúng hoặc thiếu dữ kiện. Chọn insufficient nếu không thể xác minh. Dữ liệu: ' +
+    prompt: 'Soát đáp án đề kiểm tra. Tự giải trước, rồi đối chiếu đáp án đã cho. Chọn consistent khi đáp án khớp và câu hỏi hợp lệ, needs_review khi đáp án sai hoặc nhiều lựa chọn cùng đúng, insufficient khi chưa đủ dữ kiện để kết luận. Giải thích phép tính hoặc căn cứ và ghi rõ đáp án sửa nếu xác định được. Dữ liệu: ' +
       JSON.stringify({ questionText: input.questionText, correctAnswer: input.correctAnswer, options }), schema: reviewSchema,
   };
 }
@@ -193,8 +207,8 @@ export async function runAuxiliaryTask(args: {
   const started = Date.now();
   try {
     const output = await runBudgetedOpenAi(db, uid, {
-      ...config, ...input, task, requestId, maxOutputTokens: OPENAI_TASKS[task].output,
-      timeoutMs: 24_000, signal: args.signal,
+      ...config, ...input, task, requestId,
+      timeoutMs: task === 'assessment.review_answer' ? 60_000 : 24_000, signal: args.signal,
     });
     meta = output.metadata;
     result = output.parsed;

@@ -1,13 +1,14 @@
 import {
-  applyCompactOpenAiOutput, asObject, callOpenAi, estimateMaxMicrousd, isOpenAiModel, OpenAiError, object, text, type OpenAiRequest,
+  applyCompactOpenAiOutput, asObject, callOpenAi, estimateMaxMicrousd, isOpenAiModel, listOpenAiModels, OPENAI_MODELS,
+  OPENAI_TASKS, OpenAiError, object, text, type OpenAiRequest,
 } from '../_shared/ai/openai.ts';
 import { acceptedDigest } from './access.ts';
-import { fixtures, LUNA, SOL, TERRA } from './fixtures.ts';
+import { arithmeticOnly, fixtures } from './fixtures.ts';
+import { callGeminiUat, estimateGeminiUatMicrousd, geminiUatModel } from './gemini.ts';
 import { compactPeriodSchedule, matchesPeriodSchedule, periodSchedulePrompt } from '../ai-teaching-assistant/tasks/teachingSchemas.ts';
 
-const api = 'https://api.openai.com/v1';
 const deploymentProject = 'xjwzlynfkjnzuwuwgvgt';
-const catalog = [LUNA, TERRA, SOL];
+const catalog = Object.keys(OPENAI_MODELS);
 
 function reply(body: unknown, status = 200) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -46,41 +47,59 @@ Deno.serve(async (req) => {
   if (!apiKey) return reply({ code: 'OPENAI_NOT_CONFIGURED' }, 503);
   const caseName = typeof body.case === 'string' ? body.case : '';
   if (caseName === 'models') {
-    try {
-      const res = await fetch(api + '/models', {
-        signal: AbortSignal.timeout(8000), redirect: 'error', headers: { Authorization: 'Bearer ' + apiKey },
-      });
-      const data = asObject(await res.json()).data;
-      return reply({ status: res.status, keyConfigured: true, models: res.ok && Array.isArray(data)
-        ? catalog.filter((model) => data.some((entry) => asObject(entry).id === model)) : [] });
-    } catch {
-      return reply({ code: 'CATALOG_UNAVAILABLE', keyConfigured: true }, 503);
-    }
+    const listed = await listOpenAiModels(apiKey);
+    if (!listed) return reply({ code: 'CATALOG_UNAVAILABLE', keyConfigured: true }, 503);
+    return reply({ status: listed.status, keyConfigured: true, modelCount: listed.models.length,
+      models: catalog.filter((model) => listed.models.includes(model)),
+      projectGpt6Models: listed.models.filter((model) => /^gpt-6(?:\.|-)/.test(model)),
+      geminiModel: geminiUatModel(), premiumModels: Object.fromEntries(Object.entries(fixtures).map(([name, fixture]) =>
+        [name, OPENAI_TASKS[fixture.task].model])) });
   }
   const fixture = Object.hasOwn(fixtures, caseName) ? fixtures[caseName] : null;
   const errorProbe = caseName === 'invalid-key' || caseName === 'timeout';
   const model = body.model;
   const sample = body.sample;
+  const tuned = body.variant === 'premium-tuned';
+  const premium = body.variant === 'premium' || tuned;
+  const profile = premium && fixture ? OPENAI_TASKS[fixture.task] : null;
+  const gemini = body.provider === 'gemini';
+  const permittedModel = isOpenAiModel(model) && (profile ? profile.model === model : fixture?.models.includes(model));
+  if ((body.provider !== undefined && body.provider !== 'openai' && !gemini) ||
+    (gemini && (!profile || !geminiUatModel()))) return reply({ code: 'INVALID_PROVIDER' }, 400);
   if (!isOpenAiModel(model) || typeof sample !== 'number' || !Number.isInteger(sample) || sample < 1 || sample > 3 ||
-    (!fixture?.models.includes(model) && !(errorProbe && sample === 1 && catalog.includes(model)))) {
+    (!permittedModel && !(errorProbe && sample === 1 && catalog.includes(model)))) {
     return reply({ code: 'INVALID_FIXTURE' }, 400);
   }
   const compact = body.variant === 'compact-v2' && ['period', 'lecture'].includes(caseName);
-  const variant = compact ? 'compact-v2' : 'standard';
-  const key = [caseName, model, sample, variant].join('.');
+  const variant = tuned ? 'premium-tuned' : premium ? 'premium' : compact ? 'compact-v2' : 'standard';
+  const actualModel = gemini ? geminiUatModel()! : model;
+  const key = [caseName, actualModel, sample, variant].join('.');
   const request: OpenAiRequest = {
     ...(fixture ?? { task: 'analytics.commentary', prompt: 'Kiểm tra kết nối. Hãy trả lời OK.', schema: object({ result: text }) }),
     model, apiKey: caseName === 'invalid-key' ? 'sk-invalid-eduflow-uat-test-only' : apiKey,
-    requestId: crypto.randomUUID(), maxOutputTokens: fixture?.maxOutputTokens ?? 96, timeoutMs: caseName === 'timeout' ? 5 : 75_000,
+    requestId: crypto.randomUUID(), maxOutputTokens: profile?.output ?? fixture?.maxOutputTokens ?? 96,
+    timeoutMs: caseName === 'timeout' ? 5 : 75_000,
+    reasoningEffort: profile?.effort,
+    cacheMode: premium && !tuned && !fixture?.image && ['period','weekly','lecture','quiz','hybrid'].includes(caseName) ? 'implicit' : 'explicit',
     maxRetries: 0,
   };
   if (compact) {
     if (caseName === 'period') request.prompt += periodSchedulePrompt(compactPeriodSchedule(2, 45));
     Object.assign(request, applyCompactOpenAiOutput(request.task, request.prompt, request.maxOutputTokens, request.timeoutMs));
   }
+  if (tuned) {
+    if (caseName === 'period') request.prompt += periodSchedulePrompt(compactPeriodSchedule(2, 45));
+    if (['period', 'lecture'].includes(caseName)) {
+      request.prompt = applyCompactOpenAiOutput(request.task, request.prompt, request.maxOutputTokens, request.timeoutMs).prompt;
+    }
+    if (['quiz', 'hybrid', 'exam_replace', 'quiz_replace'].includes(caseName)) {
+      request.prompt += '\nĐịnh dạng bắt buộc cho mẫu kiểm thử này, áp dụng cả câu vận dụng: ' + arithmeticOnly;
+      if (caseName === 'hybrid') request.maxOutputTokens = fixture!.maxOutputTokens;
+    }
+  }
   const cap = request.maxOutputTokens;
   // Include conservatism for unreported usage and any regional/account-rate uplift.
-  const held = Math.ceil(estimateMaxMicrousd(request) * 1.25);
+  const held = Math.ceil((gemini && tuned ? estimateGeminiUatMicrousd(request) : estimateMaxMicrousd(request)) * 1.25);
   try {
     if (!await ledgerRpc('hold', { p_name: key, p_max: held })) {
       return reply({ case: caseName, model, sample, code: 'UAT_DUPLICATE_OR_BUDGET', held }, 409);
@@ -96,23 +115,24 @@ Deno.serve(async (req) => {
   let outcome;
   let cost: number | null;
   try {
-    const output = await callOpenAi(request, async (url, init) => {
+    const fetcher: typeof fetch = async (url, init) => {
       const response = await fetch(url, init);
       providerHttpStatus = response.status;
       headers = Object.fromEntries(['x-ratelimit-limit-requests', 'x-ratelimit-remaining-requests',
         'x-ratelimit-limit-tokens', 'x-ratelimit-remaining-tokens', 'retry-after']
         .map((key) => [key, response.headers.get(key)]));
       return response;
-    });
+    };
+    const output = gemini ? await callGeminiUat(request, actualModel, fetcher) : await callOpenAi(request, fetcher);
     result = output.parsed;
     cost = output.metadata.estimated_cost_microusd;
     const assessed = fixture?.assess(result);
-    if (assessed && compact && caseName === 'period') {
+    if (assessed && (compact || tuned) && caseName === 'period') {
       const scheduleFits = matchesPeriodSchedule(result, compactPeriodSchedule(2, 45));
       assessed.pass = assessed.pass && scheduleFits;
       assessed.checks.scheduleFits = scheduleFits;
     }
-    outcome = { code: 'OK', model, case: caseName, sample, variant, schemaAccepted: true, maxOutputTokens: cap,
+    outcome = { code: 'OK', model: actualModel, case: caseName, sample, variant, schemaAccepted: true, maxOutputTokens: cap,
       elapsedMs: Math.round(performance.now() - started), providerHttpStatus, rateHeaders: headers,
       ...assessed, usage: output.metadata };
   } catch (error) {
@@ -120,7 +140,7 @@ Deno.serve(async (req) => {
     const knownCost = failure.metadata.estimated_cost_microusd;
     cost = typeof knownCost === 'number' ? knownCost :
       failure.metadata.provider_cost_uncertain === false && providerHttpStatus !== null && providerHttpStatus >= 400 && providerHttpStatus < 500 ? 0 : null;
-    outcome = { code: failure.code, model, case: caseName, sample, variant, schemaAccepted: false, maxOutputTokens: cap,
+    outcome = { code: failure.code, model: actualModel, case: caseName, sample, variant, schemaAccepted: false, maxOutputTokens: cap,
       elapsedMs: Math.round(performance.now() - started), providerHttpStatus, rateHeaders: headers, usage: failure.metadata };
   }
   let settled = false;

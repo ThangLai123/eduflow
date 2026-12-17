@@ -1,6 +1,7 @@
-import { callOpenAi, chooseOpenAiModel, OpenAiError, object, strictSchema, text, type OpenAiRequest } from './openai.ts';
+import { callOpenAi, chooseOpenAiRoute, OpenAiError, object, strictSchema, text, type ApprovedRoutes, type OpenAiRequest } from './openai.ts';
 import { prepareAuxiliary, validateAuxiliaryOutput } from '../../ai-teaching-assistant/openAiTasks.ts';
 import { lectureFits, periodFits, weeklyFits } from '../../ai-teaching-assistant/tasks/teachingSchemas.ts';
+import { checkIntegerAnswer } from '../../ai-teaching-assistant/tasks/integerAnswers.ts';
 import { validateWeeklyInputPayload } from '../../ai-teaching-assistant/tasks/weeklyLessonTask.ts';
 import {
   buildQuickQuestionsResponseSchema, validateAndNormalizeQuickQuestionsAiJson, validateQuickQuestionsInputPayload,
@@ -50,12 +51,17 @@ Deno.test('official Responses request, strict JSON, masked photo and cost accoun
 });
 
 Deno.test('model caps and uppercase Gemini schema compatibility', () => {
-  const env = () => undefined;
-  assert(chooseOpenAiModel('analytics.commentary', {}, env, { 'analytics.commentary': ['gpt-6-luna'] }) === 'gpt-6-luna');
-  assert(chooseOpenAiModel('lecture.generate', {}, env, { 'lecture.generate': ['gpt-6.2-sol'] }) === 'gpt-6.2-sol');
-  assert(chooseOpenAiModel('grading.read_score', { 'grading.read_score': 'gpt-6.2-sol' }, env, { 'grading.read_score': ['gpt-6.2-sol'] }) === null);
-  assert(chooseOpenAiModel('assessment.generate', { 'assessment.generate': 'gpt-6-luna' }, env, { 'assessment.generate': ['gpt-6-luna'] }) === 'gpt-6-luna');
-  assert(chooseOpenAiModel('lecture.generate', {}, env, {}) === null);
+  const approved: ApprovedRoutes = {
+    'analytics.commentary': [{ model: 'gpt-6.1-terra', efforts: ['none'], minOutput: 250, maxOutput: 1000 }],
+    'assessment.generate': [{ model: 'gpt-6.3-astra', efforts: ['medium', 'high'], minOutput: 2000, maxOutput: 8192 }],
+    'lecture.generate': [{ model: 'gpt-6.2-sol', efforts: ['none', 'low'], minOutput: 3000, maxOutput: 6144 }],
+  };
+  assert(chooseOpenAiRoute('analytics.commentary', {}, approved)?.model === 'gpt-6.1-terra');
+  assert(chooseOpenAiRoute('lecture.generate', {}, approved)?.model === 'gpt-6.2-sol');
+  assert(chooseOpenAiRoute('assessment.generate', {}, approved)?.reasoningEffort === 'medium');
+  assert(chooseOpenAiRoute('lecture.generate', { 'lecture.generate': { model: 'gpt-6.2-sol', reasoningEffort: 'none', maxOutputTokens: 6144 } }, approved) === null);
+  assert(chooseOpenAiRoute('assessment.generate', { 'assessment.generate': { model: 'gpt-6.3-astra', reasoningEffort: 'high', maxOutputTokens: 9999 } }, approved) === null);
+  assert(chooseOpenAiRoute('lecture.generate', {}, {}) === null);
   const schema = strictSchema({ type: 'OBJECT', properties: { answer: { type: 'STRING' }, options: {
     type: 'ARRAY', items: { type: 'STRING' },
   } }, required: ['answer'] });
@@ -168,4 +174,12 @@ Deno.test('grade 6 integer quiz keeps 10 distinct questions, 3/4/3 levels and a 
   assert(validateAndNormalizeQuickQuestionsAiJson(output.parsed, input.data, source).ok);
   const repeated = [...questions.slice(0, 9), questions[0]];
   assert(!validateAndNormalizeQuickQuestionsAiJson({ title: 'Số nguyên', questions: repeated }, input.data, source).ok);
+});
+Deno.test('direct integer answers reject wrong or numerically duplicate choices', () => {
+  const question = { type: 'mcq', prompt: 'Tính 4 − (−3).', options: ['-7', '1', '7', '4'], correctAnswer: 'C' };
+  assert(checkIntegerAnswer(question) === true);
+  assert(checkIntegerAnswer({ ...question, correctAnswer: 'B' }) === false);
+  assert(checkIntegerAnswer({ ...question, options: ['-7', '+7', '7', '4'] }) === false);
+  assert(checkIntegerAnswer({ type: 'short_answer', questionText: 'Tính (−6) × 7.', correctAnswer: '−42' }) === true);
+  assert(checkIntegerAnswer({ ...question, prompt: 'Một thợ lặn ở độ sâu 4 m.' }) === null);
 });

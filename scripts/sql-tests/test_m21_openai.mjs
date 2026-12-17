@@ -71,15 +71,15 @@ try {
   console.log('Atomic save, settlement, returned headroom and duplicate rejection verified.');
 
   await assert.rejects(asUser(db, outsider, 'SELECT public.admin_get_ai_provider_usage()'), /ADMIN_REQUIRED/);
-  await assert.rejects(asUser(db, outsider, 'SELECT public.admin_update_ai_model_route($1,$2,$3)',
-    ['lecture.generate','gpt-6-luna','Kiểm thử quyền']), /ADMIN_REQUIRED/);
-  await assert.rejects(asUser(db, admin, 'SELECT public.admin_update_ai_model_route($1,$2,$3)',
-    ['analytics.commentary','gpt-6.2-sol','Kiểm thử chính sách giá']), /ai_route_allowed/);
-  await assert.rejects(asUser(db, admin, 'SELECT public.admin_update_ai_model_route($1,$2,$3)',
-    ['lecture.generate','gpt-6.1-terra','Kiểm thử model chưa duyệt']), /ai_route_approved/);
-  await db.exec("INSERT INTO public.ai_approved_model_routes(task,model,approval_reference) VALUES ('lecture.generate','gpt-6.1-terra','Local fixture only')");
-  await asUser(db, admin, 'SELECT public.admin_update_ai_model_route($1,$2,$3)',
-    ['lecture.generate','gpt-6.1-terra','Kiểm thử tuyến chi phí thấp hơn']);
+  const setRoute = (user, model, effort, tokens) => asUser(db, user, 'SELECT public.admin_update_ai_model_route($1,$2,$3,$4,$5)',
+    ['lecture.generate',model,'Kiểm thử cấu hình AI',effort,tokens]);
+  await assert.rejects(setRoute(outsider, 'gpt-6.2-sol', 'low', 4000), /ADMIN_REQUIRED/);
+  await assert.rejects(setRoute(admin, 'gpt-6.2-sol', 'low', 4000), /INVALID_AI_ROUTE/);
+  await db.exec("INSERT INTO public.ai_approved_model_routes(task,model,reasoning_efforts,min_output_tokens,max_output_tokens,approval_reference) VALUES ('lecture.generate','gpt-6.2-sol',ARRAY['low','medium'],3500,7000,'Local fixture only')");
+  await assert.rejects(setRoute(admin, 'gpt-6.2-sol', 'none', 4000), /INVALID_AI_ROUTE/);
+  await assert.rejects(setRoute(admin, 'gpt-6.2-sol', 'low', 3000), /INVALID_AI_ROUTE/);
+  await assert.rejects(setRoute(admin, 'gpt-6.2-sol', 'low', 7001), /INVALID_AI_ROUTE/);
+  await setRoute(admin, 'gpt-6.2-sol', 'medium', 6144);
   await assert.rejects(asUser(db, outsider, 'SELECT * FROM public.ai_model_routes'), /permission denied/);
   const metrics = (await asUser(db, admin, 'SELECT public.admin_get_ai_provider_usage() AS data')).rows[0].data;
   const month = metrics.find((row) => row.dimension === 'month');
@@ -90,6 +90,26 @@ try {
   assert.equal(month.p95_ms, 4200);
   const logged = await db.query("SELECT count(*)::int AS n FROM public.admin_activity_logs WHERE action='update_ai_model'");
   assert.equal(logged.rows[0].n, 1);
+  await assert.rejects(asUser(db, outsider, 'SELECT public.admin_get_ai_provider_requests()'), /ADMIN_REQUIRED/);
+  const recent = (await asUser(db, admin, 'SELECT public.admin_get_ai_provider_requests() AS data')).rows[0].data;
+  assert.equal(recent.length, 3);
+  assert.equal(recent.find((row) => row.request_id === first).cost_microusd, 250);
+  assert.ok(recent.every((row) => !Object.hasOwn(row, 'user_id') && !Object.hasOwn(row, 'metadata')));
+  const setBudget = (user, paused, daily, monthly) => asUser(db, user, 'SELECT public.admin_update_openai_budget($1,$2,50,$3,$4)',
+    [daily,monthly,paused,'Kiểm thử ngân sách']);
+  await assert.rejects(setBudget(outsider, true, 500, 1500), /ADMIN_REQUIRED/);
+  await setBudget(admin, true, 500, 1500);
+  const budgetStatus = async () => (await service('SELECT public.rpc_openai_budget_status(1000, 3000) AS data')).rows[0].data;
+  assert.equal((await budgetStatus()).nearLimit, true);
+  assert.equal((await budgetStatus()).dailyLimit, 500);
+  const pausedRequest = crypto.randomUUID();
+  await reserve(teacher, pausedRequest);
+  assert.equal(await hold(pausedRequest, 50), 'AI_PROVIDER_PAUSED');
+  await setBudget(admin, false, 10000, 30000);
+  assert.equal((await budgetStatus()).dailyLimit, 1000);
+  assert.equal(await hold(pausedRequest, 50), 'OK');
+  await settle(pausedRequest, 'refunded', { provider_cost_uncertain: true });
+  assert.equal((await budgetStatus()).usedToday, 350);
   console.log('Admin permissions, model ceilings, audit and exact aggregation verified.');
 
   await db.exec(readFileSync(new URL('../openai-uat/ledger.sql', import.meta.url), 'utf8'));
@@ -98,11 +118,15 @@ try {
   const uatComplete = async (key, cost) =>
     (await service('SELECT public.eduflow_oa_uat_complete($1,$2,$3) AS ok', [key, cost, { control: 'local' }])).rows[0].ok;
   await assert.rejects(asUser(db, outsider, 'SELECT public.eduflow_oa_uat_hold($1,$2)', ['no-auth', 1]), /permission denied/);
+  assert.equal(await uatHold('before-balance-confirmed', 1), false);
+  await assert.rejects(db.exec("INSERT INTO public.eduflow_oa_uat_gate VALUES (true, 5000001, now() + interval '2 hours')"), /check constraint/);
+  await db.exec("INSERT INTO public.eduflow_oa_uat_gate VALUES (true, 2000000, now() + interval '2 hours')");
   assert.equal(await uatHold('first', 1_800_000), true);
   assert.equal(await uatHold('first', 10), false);
   assert.equal(await uatHold('over-cap', 200_001), false);
   assert.equal(await uatComplete('first', 200_000), true);
-  assert.equal(await uatHold('timeout', 1_800_000), true);
+  assert.equal(await uatHold('too-large-after-settlement', 200_001), false);
+  assert.equal(await uatHold('timeout', 200_000), true);
   assert.equal(await uatComplete('timeout', null), true);
   assert.equal(await uatHold('after-unknown-failure', 1), false);
   console.log('Independent UAT ceiling, single-use holds and uncertain spend verified without provider calls.');

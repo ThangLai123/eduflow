@@ -94,7 +94,8 @@ import {
   extractJsonObjectText,
   resolveGeminiModel,
 } from './geminiConfig.ts';
-import { applyCompactOpenAiOutput, OpenAiError, openAiMessage, OPENAI_TASKS, type OpenAiTask } from '../_shared/ai/openai.ts';
+import { applyCompactOpenAiOutput, OpenAiError, openAiMessage, type OpenAiTask } from '../_shared/ai/openai.ts';
+import { checkIntegerAnswer } from './tasks/integerAnswers.ts';
 import {
   auxiliaryFeatures, replyWithAiStatus, resolveOpenAiRequest, runAuxiliaryTask, runBudgetedOpenAi, selectedProvider,
 } from './openAiTasks.ts';
@@ -911,9 +912,7 @@ serve(async (req) => {
       let compactPrompt = exampleStart < 0 ? prompt : prompt.slice(0, exampleStart);
       if (weeklyInput) compactPrompt += '\nThời lượng cố định từng tiết theo thứ tự: ' + expectedWeeklyDurations(weeklyInput).join(', ') + ' phút.';
       if (lectureInput) compactPrompt += '\nTổng số phút mở đầu, tất cả phần kiến thức và kết bài phải bằng ' + lectureInput.durationMinutes + '.';
-      const limit = OPENAI_TASKS[openAiTask].output;
-      const questionCount = quickQuestionsInput?.questionCount ?? assessmentAiQuestionCount;
-      const maxOutputTokens = questionCount > 0 ? Math.min(limit, 1400 + questionCount * 240) : limit;
+      const maxOutputTokens = openAi.maxOutputTokens;
       const timeoutMs = isQuickQuestionRegenTask || isAssessmentRegenTask ? 25_000 : 60_000;
       const compactAllowed = (lessonInput && lessonInput.periodCount <= 2 && Number.isInteger(lessonInput.periodDurationMinutes)) ||
         (lectureInput && lectureInput.durationMinutes <= 45);
@@ -922,10 +921,9 @@ serve(async (req) => {
         requiredPeriodSchedule = compactPeriodSchedule(lessonInput.periodCount, lessonInput.periodDurationMinutes);
         compactPrompt += periodSchedulePrompt(requiredPeriodSchedule);
       }
-      const settings = useCompact ? applyCompactOpenAiOutput(openAiTask, compactPrompt, maxOutputTokens, timeoutMs)
-        : { prompt: compactPrompt, maxOutputTokens, timeoutMs };
+      if (useCompact) compactPrompt = applyCompactOpenAiOutput(openAiTask, compactPrompt, maxOutputTokens, timeoutMs).prompt;
       const output = await runBudgetedOpenAi(adminClient, authUserId, {
-        ...openAi, ...settings, task: openAiTask, schema, requestId, signal: req.signal,
+        ...openAi, prompt: compactPrompt, maxOutputTokens, timeoutMs, task: openAiTask, schema, requestId, signal: req.signal,
       });
       structuredOutput = output.parsed;
       aiText = output.text;
@@ -1052,7 +1050,9 @@ serve(async (req) => {
           verifiedQuickQuestionSource!
         );
         if (qqRes.ok) {
-          normalizedContent = qqRes.data;
+          if (openAi && Array.isArray(qqRes.data.questions) && qqRes.data.questions.some((question) => checkIntegerAnswer(question) === false)) {
+            validationReasonCode = 'MATH_ANSWER_MISMATCH';
+          } else normalizedContent = qqRes.data;
         } else {
           validationReasonCode = qqRes.reasonCode;
           rawQuestionCount = qqRes.rawCount;
@@ -1063,14 +1063,16 @@ serve(async (req) => {
           quickQuestionRegenInput!
         );
         if (regenRes.ok) {
-          regeneratedQuestion = regenRes.data;
+          if (openAi && checkIntegerAnswer(regenRes.data) === false) validationReasonCode = 'MATH_ANSWER_MISMATCH';
+          else regeneratedQuestion = regenRes.data;
         } else {
           validationReasonCode = regenRes.reasonCode;
         }
       } else if (isAssessmentTask) {
         const assessRes = validateAndNormalizeAssessmentAiJson(parsedAi, assessmentInput!);
         if (assessRes.ok) {
-          assessmentQuestions = assessRes.questions;
+          if (openAi && assessRes.questions.some((question) => checkIntegerAnswer(question) === false)) validationReasonCode = 'MATH_ANSWER_MISMATCH';
+          else assessmentQuestions = assessRes.questions;
         } else {
           validationReasonCode = assessRes.reasonCode;
           rawQuestionCount = assessRes.rawCount;
@@ -1081,7 +1083,8 @@ serve(async (req) => {
           assessmentRegenInput!
         );
         if (assessRegenRes.ok) {
-          regeneratedQuestion = assessRegenRes.question;
+          if (openAi && checkIntegerAnswer(assessRegenRes.question) === false) validationReasonCode = 'MATH_ANSWER_MISMATCH';
+          else regeneratedQuestion = assessRegenRes.question;
         } else {
           validationReasonCode = assessRegenRes.reasonCode;
         }

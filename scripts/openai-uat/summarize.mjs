@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const base = path.join(process.env.LOCALAPPDATA, 'EduFlow', 'Backups', 'openai-uat-20261216');
+const base = process.env.EDUFLOW_UAT_RUN_DIR ?? path.join(process.env.LOCALAPPDATA, 'EduFlow', 'Backups', 'openai-uat-20261216');
 const ledgerFile = process.argv[2] ?? path.join(base, 'ledger.json');
 const ledger = JSON.parse(await readFile(ledgerFile, 'utf8')).rows;
 const uat = ledger.filter((row) => row.outcome?.usage || row.outcome === null);
@@ -19,6 +19,7 @@ const calls = ledger.map((row) => ({
   elapsed_ms: row.outcome?.elapsedMs ?? '',
   input_tokens: row.outcome?.usage?.input_tokens ?? '',
   cached_input_tokens: row.outcome?.usage?.cached_input_tokens ?? '',
+  cache_write_input_tokens: row.outcome?.usage?.cache_write_input_tokens ?? '',
   output_tokens: row.outcome?.usage?.output_tokens ?? '',
   reasoning_tokens: row.outcome?.usage?.reasoning_tokens ?? '',
   measured_usd: row.cost === null ? '' : usd(row.cost),

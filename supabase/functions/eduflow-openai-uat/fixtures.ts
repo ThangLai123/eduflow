@@ -22,6 +22,7 @@ import { scoreFixture } from './ocrFixture.ts';
 export const LUNA = 'gpt-6-luna';
 export const TERRA = 'gpt-6.1-terra';
 export const SOL = 'gpt-6.2-sol';
+export const ASTRA = 'gpt-6.3-astra';
 
 type Quality = Record<string, boolean | number>;
 type Fixture = Pick<OpenAiRequest, 'task' | 'prompt' | 'schema' | 'image' | 'maxOutputTokens'> & {
@@ -33,7 +34,7 @@ const topic = 'Phép cộng và phép trừ số nguyên';
 const common = { educationLevel: 'lower_secondary', grade: '6', subject: 'Toán', lessonTitle: topic };
 const outcomes = 'Áp dụng quy tắc dấu, giải thích phép trừ là cộng với số đối, kiểm tra kết quả trên trục số.';
 const examples = 'Dùng hai ví dụ đã xác minh, ghi rõ phép tính (-7) + 12 = 5 và 4 - (-3) = 7. Nêu lỗi nhầm dấu khi trừ số âm.';
-const arithmeticOnly = 'Để đối chiếu tự động, viết mỗi câu trắc nghiệm theo mẫu “Tính (a) + (b)” hoặc “Tính (a) - (b)” với a, b là số nguyên cụ thể, dùng dấu trừ ASCII. Dùng bốn đáp án là số nguyên và giải thích quy tắc dấu.';
+export const arithmeticOnly = 'Để đối chiếu tự động, viết mỗi câu trắc nghiệm theo mẫu “Tính (a) + (b)” hoặc “Tính (a) - (b)” với a, b là số nguyên cụ thể, dùng dấu trừ ASCII. Dùng bốn đáp án là số nguyên và giải thích quy tắc dấu.';
 
 function accepted<T>(result: { ok: true; data: T } | { ok: false; message: string }): T {
   if (!result.ok) throw new Error(result.message);
@@ -120,6 +121,10 @@ const examReplace = accepted(validateAssessmentRegeneratePayload({
 }));
 const answerReview = prepareAuxiliary('assessment.review_answer', {
   questionText: 'Tính 4 - (-3).', options: ['4', '1', '7', '-7'], correctAnswer: 'B',
+})!;
+const hardAnswerReview = prepareAuxiliary('assessment.review_answer', {
+  questionText: 'Một cấp số cộng có số hạng thứ 3 bằng 11 và tổng 8 số hạng đầu bằng 124. Số hạng thứ 12 bằng bao nhiêu?',
+  options: ['35','38','41','44'], correctAnswer: 'C',
 })!;
 
 export const fixtures: Record<string, Fixture> = {
@@ -228,6 +233,18 @@ export const fixtures: Record<string, Fixture> = {
       const structure = validateAuxiliaryOutput('assessment.review_answer', raw, false);
       const data = asObject(raw);
       const correct = data.verdict === 'needs_review' && /(?:^|\D)7(?:$|\D)/.test(String(data.explanation));
+      return { pass: structure && correct, checks: { structure, correct } };
+    },
+  },
+  hard_review: {
+    task: 'assessment.review_answer', models: [ASTRA], maxOutputTokens: 4096, ...hardAnswerReview,
+    assess(raw) {
+      const data = asObject(raw);
+      const structure = validateAuxiliaryOutput('assessment.review_answer', raw, false);
+      const explanation = String(data.explanation).replace(/[−–]/g, '-');
+      // a3 = 11, mean of the first 8 terms = 15.5, common difference = 3, a12 = 38.
+      const correct = data.verdict === 'needs_review' && /(?:^|\D)38(?:$|\D)/.test(explanation) &&
+        /(?:d\s*=\s*3|công sai[^.\n\d]{0,12}3)(?!\d)/i.test(explanation);
       return { pass: structure && correct, checks: { structure, correct } };
     },
   },

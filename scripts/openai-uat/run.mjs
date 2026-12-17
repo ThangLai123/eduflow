@@ -1,7 +1,7 @@
 import { appendFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const base = path.join(process.env.LOCALAPPDATA, 'EduFlow', 'Backups', 'openai-uat-20261216');
+const base = process.env.EDUFLOW_UAT_RUN_DIR ?? path.join(process.env.LOCALAPPDATA, 'EduFlow', 'Backups', 'openai-uat-20261216');
 const token = (await readFile(path.join(base, '.access-token'), 'utf8')).trim();
 const url = 'https://xjwzlynfkjnzuwuwgvgt.supabase.co/functions/v1/eduflow-openai-uat';
 const LUNA = 'gpt-6-luna';
@@ -21,7 +21,11 @@ const sample = Number(option('--round') ?? '1');
 const only = option('--case');
 const selected = option('--model');
 const variant = option('--variant');
-const evidence = path.join(base, 'results.jsonl');
+const premium = variant === 'premium' || variant === 'premium-tuned';
+const compare = process.argv.includes('--compare');
+const geminiOnly = option('--provider') === 'gemini';
+const selectedCases = option('--cases')?.split(',');
+const evidence = option('--evidence') ?? path.join(base, 'results.jsonl');
 const stopCodes = new Set(['AI_PROVIDER_BUDGET', 'AI_PROVIDER_AUTH', 'AI_PROVIDER_MODEL', 'AI_RATE_LIMIT',
   'UAT_LEDGER_UNAVAILABLE', 'UAT_DUPLICATE_OR_BUDGET']);
 
@@ -50,12 +54,21 @@ if (!only || only === 'models') {
   const access = await record({ case: 'models' });
   if (access.status !== 200 || !access.models?.length) throw new Error('The OpenAI API Project could not be verified.');
   if (only === 'models') process.exit(0);
-  const models = access.models;
-  for (const [task, candidates] of matrix) {
-    for (const model of candidates.filter((candidate) => models.includes(candidate))) {
-      const result = await record({ case: task, model, sample });
-      if (stopCodes.has(result.code)) {
-        throw new Error('UAT stopped after ' + result.code);
+  const models = new Set(access.models);
+  const selectedMatrix = premium ? [...matrix.map(([task]) => task), 'hard_review', 'quiz_replace', 'exam_replace', 'answer_review']
+    .map((task) => [task, [access.premiumModels?.[task]]]) : matrix;
+  if (premium && selectedMatrix.some(([, choices]) => !models.has(choices[0]))) {
+    throw new Error('OpenAI Project is missing a model in the premium matrix.');
+  }
+  if ((compare || geminiOnly) && (!premium || !access.geminiModel)) throw new Error('The comparison requires the premium matrix and a Gemini baseline.');
+  if (selectedCases?.some((name) => !selectedMatrix.some(([task]) => task === name))) throw new Error('Unknown fixture in --cases.');
+  for (const [task, candidates] of selectedMatrix.filter(([name]) => !selectedCases || selectedCases.includes(name))) {
+    for (const model of candidates.filter((candidate) => models.has(candidate))) {
+      const body = { case: task, model, sample, ...(premium ? { variant } : {}) };
+      const results = await Promise.all([...(geminiOnly ? [] : [record(body)]),
+        ...(compare || geminiOnly ? [record({ ...body, provider: 'gemini' })] : [])]);
+      for (const result of results) {
+        if (stopCodes.has(result.code) || !result.settled) throw new Error('UAT stopped after ' + result.code);
       }
     }
   }
